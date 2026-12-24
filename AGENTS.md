@@ -152,6 +152,11 @@ tests/
   optional.
 - Free containers allow at most three workspaces; the e2e test creates and
   deletes one per run, so its cleanup needs `delete.containers`.
-- Bundled discovery revision 20260826 matched the live document (20260916)
-  method for method; `scripts/check_discovery_drift.py` is the check.
+- Bundled discovery revision 20260826 matched the live document (20261217)
+  in everything but the revision; `scripts/check_discovery_drift.py` is the
+  check.
+- Google deprecated `containers.combine`, `containers.move_tag_id`,
+  `destinations.link` and `destinations.get` without a date or replacement. The
+  tools stay until the methods fail or leave the document (issue #1); a test
+  requires their descriptions to say "deprecated".
 - Python floor is 3.14 by decision.

@@ -61,6 +61,9 @@ def gtm_combine_containers(
 ) -> dict[str, Any]:
     """Merges another container of the same account into this one. Irreversible.
 
+    Deprecated by Google: the API method is unsupported and will be removed, with
+    no replacement. Use it only when the user asks for exactly this operation.
+
     Args:
         container: Path of the target container (accounts/{id}/containers/{id}).
         source_container_id: containerId of the container merged into it.
@@ -102,6 +105,9 @@ def gtm_move_tag_id(
 ) -> dict[str, Any]:
     """Moves a Google tag id (G-XXXX) out of this container into a new one.
 
+    Deprecated by Google: the API method is unsupported and will be removed, with
+    no replacement. Use it only when the user asks for exactly this operation.
+
     Args:
         container: Path of the container that currently holds the tag id.
         tag_id: The tag id to move, for example G-ABCDEF1234.
@@ -142,6 +148,9 @@ def gtm_link_destination(
     confirm: bool = False,
 ) -> dict[str, Any]:
     """Links a destination (AW-, G-, DC-) to this container, unlinking it elsewhere.
+
+    Deprecated by Google: the API method is unsupported and will be removed, with
+    no replacement. Use it only when the user asks for exactly this operation.
 
     Args:
         container: Path of the container to link the destination to.

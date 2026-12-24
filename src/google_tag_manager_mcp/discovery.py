@@ -33,6 +33,7 @@ class Method:
     scopes: tuple[str, ...]
     request_schema: str | None
     response_schema: str | None
+    deprecated: bool
 
     @property
     def collection(self) -> str:
@@ -71,6 +72,7 @@ def methods() -> dict[str, Method]:
                     scopes=tuple(spec.get('scopes', ())),
                     request_schema=spec.get('request', {}).get('$ref'),
                     response_schema=spec.get('response', {}).get('$ref'),
+                    deprecated=bool(spec.get('deprecated')),
                 )
             walk(resource.get('resources', {}), here)
 
@@ -204,6 +206,7 @@ def _describe_method(spec: Method) -> dict[str, Any]:
         'httpMethod': spec.http_method,
         'path': spec.path,
         'description': spec.description,
+        **({'deprecated': True} if spec.deprecated else {}),
         'parameters': parameters,
         'requestBody': spec.request_schema,
         'response': spec.response_schema,
