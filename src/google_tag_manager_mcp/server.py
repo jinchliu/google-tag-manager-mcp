@@ -3,7 +3,9 @@
 import logging
 import os
 import sys
+from pathlib import Path
 
+from mcp.extensions.skills.server import Skills
 from mcp.server.mcpserver import MCPServer
 
 from google_tag_manager_mcp import package_version
@@ -15,9 +17,8 @@ SERVER_DESCRIPTION = 'A stdio MCP server for Google Tag Manager with full API co
 # Claude Code truncates server instructions at 2KB, so the essentials come first
 # and tests/test_protocol.py asserts the limit.
 INSTRUCTIONS = """\
-Google Tag Manager (GTM) API v2. Every locator argument (parent, path, container,
-workspace, version, environment, folder) is the API path string exactly as it
-appears in the "path" field of earlier results, for example
+Google Tag Manager (GTM) API v2. Every locator argument (parent, path, workspace,
+...) is the API path string from the "path" field of earlier results, for example
 accounts/123/containers/456/workspaces/7/tags/8. Never invent ids: discover
 them with gtm_list.
 
@@ -33,21 +34,28 @@ returns newWorkspacePath) > gtm_publish_version. Editing a workspace changes
 nothing on the live site until a version is published. Rollback = publish an
 older version; gtm_set_latest_version is not a rollback.
 
+Reuse before creating: list the workspace's tags, triggers, variables and
+templates first. Prefer, in order: an existing entity, a built-in type, an
+installed template, a gallery template. Custom HTML, Custom JavaScript and new
+templates are the last resort; tell the user why and ask before creating one.
+
 Entity bodies are the API's camelCase JSON. Call gtm_describe_schema('Tag') (or
 'Trigger', 'Variable', 'Parameter', a method id, ...) for fields, enums and
 examples. gtm_update sends a shallow merge patch (null deletes a key, lists are
-replaced whole) and handles fingerprints itself. For many edits at once prefer
-gtm_bulk_update_workspace, which is a single request.
+replaced whole). For many edits prefer gtm_bulk_update_workspace, one request.
 
-Quota is 25 requests per 100 seconds per GCP project. The server serialises and
-rate-limits calls, so prefer one gtm_list (json_full returns complete configs)
-over loops of gtm_get. Built-in triggers (ids starting 21474795) never appear
-in trigger lists.
+Quota is 25 requests per 100 seconds, so prefer one gtm_list (json_full returns
+complete configs) over loops of gtm_get. Built-in triggers (ids starting
+21474795) never appear in trigger lists.
 
 Destructive tools (delete, revert, publish, create_version, set_latest,
 bulk_update, combine, move_tag_id, link_destination, reauthorize) require
 confirm=true; ask the user before passing it.
 """
+
+# Served over the MCP Skills extension (SEP-2640); clients without it still get the
+# short form of the rule from INSTRUCTIONS and the tool descriptions.
+SKILLS_DIR = Path(__file__).parent / 'skills'
 
 server = MCPServer(
     name=SERVER_NAME,
@@ -55,6 +63,7 @@ server = MCPServer(
     description=SERVER_DESCRIPTION,
     version=package_version(),
     instructions=INSTRUCTIONS,
+    extensions=[Skills(SKILLS_DIR)],
 )
 
 

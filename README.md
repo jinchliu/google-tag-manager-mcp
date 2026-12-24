@@ -25,6 +25,19 @@ audit, edit, version, publish.
 | Write (9) | `gtm_create`, `gtm_update`, `gtm_sync_workspace`, `gtm_resolve_workspace_conflict`, `gtm_enable_built_in_variables`, `gtm_disable_built_in_variables`, `gtm_move_entities_to_folder`, `gtm_import_template_from_gallery`, `gtm_undelete_version` |
 | Destructive (11), `confirm=true` required | `gtm_delete`, `gtm_revert`, `gtm_revert_built_in_variable`, `gtm_publish_version`, `gtm_set_latest_version`, `gtm_create_version`, `gtm_bulk_update_workspace`, `gtm_combine_containers`, `gtm_move_tag_id`, `gtm_link_destination`, `gtm_reauthorize_environment` |
 
+## 🧭 Skill: reuse first
+
+Agents tend to write Custom HTML where the container already has a tag, trigger or
+template for the job. The server ships a skill,
+[`gtm-reuse-first`](src/google_tag_manager_mcp/skills/gtm-reuse-first/SKILL.md),
+that makes them take inventory first and treat custom code as the last resort.
+
+Clients that support skills over MCP get it from the server; Claude Code does from
+v2.1.331, listed under `/skills`. Every other client gets the short version through
+the server instructions. To install the full skill there, copy the
+`gtm-reuse-first` folder into the client's skills folder, for example
+`~/.claude/skills/` for Claude Code.
+
 ## 🔑 Setup
 
 You need a Google Cloud project and the

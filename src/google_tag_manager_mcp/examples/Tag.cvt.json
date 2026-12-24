@@ -1,0 +1,18 @@
+{
+  "note": "Tag from a template that is already in the container. type is cvt_<galleryTemplateId> when the template's galleryReference has that id, otherwise cvt_<containerId>_<templateId>; easiest is to copy it from a tag that uses the template. Parameter keys are the names in the ___TEMPLATE_PARAMETERS___ section of templateData (gtm_get on the template). The key below is a placeholder.",
+  "body": {
+    "name": "Vendor - page view",
+    "type": "cvt_1234567_8",
+    "parameter": [
+      {
+        "type": "template",
+        "key": "pixelId",
+        "value": "{{C - vendor pixel ID}}"
+      }
+    ],
+    "firingTriggerId": [
+      "2147479553"
+    ],
+    "tagFiringOption": "oncePerEvent"
+  }
+}
