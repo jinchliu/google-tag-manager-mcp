@@ -1,12 +1,14 @@
 """Protocol-level checks: what an MCP client actually sees."""
 
 import os
+import re
 import sys
 import tomllib
 from pathlib import Path
 
 import pytest
 from mcp import Client, StdioServerParameters
+from mcp.extensions.skills.client import SkillsClientExtension
 
 from google_tag_manager_mcp import discovery, package_version
 from google_tag_manager_mcp.registry import REGISTRY
@@ -102,6 +104,18 @@ async def test_tool_errors_reach_the_client_as_text() -> None:
         result = await client.call_tool('gtm_describe_schema', {'name': 'Tagg'})
         assert result.is_error is True
         assert 'did you mean Tag' in result.content[0].text
+
+
+async def test_the_skill_is_served_and_names_real_tools() -> None:
+    async with Client(server, extensions=[SkillsClientExtension()]) as client:
+        skills = client.extension(SkillsClientExtension)
+        listed = (await skills.list_skills()).skills
+        assert [skill.name for skill in listed] == ['gtm-best-practices']
+        text = (await skills.read_file(listed[0])).text
+        tools = {tool.name for tool in (await client.list_tools()).tools}
+    mentioned = set(re.findall(r'gtm_[a-z_]+', text))
+    assert mentioned
+    assert mentioned <= tools
 
 
 async def _tool_names_over_stdio(**env: str) -> set[str]:

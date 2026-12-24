@@ -1,5 +1,5 @@
 {
-  "note": "Custom JavaScript variable (web): an anonymous function returning the value.",
+  "note": "Custom JavaScript variable (web). Last resort: built-in variables (Page Path covers this very example), v, k, u, j or smm usually do the job. An anonymous function returning the value.",
   "body": {
     "name": "CJS - page path",
     "type": "jsm",

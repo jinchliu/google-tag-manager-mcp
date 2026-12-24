@@ -31,7 +31,9 @@ classifiers = [
 ]
 dependencies = [
     "google-api-python-client>=2.200.0",
-    "mcp>=2.2,<3",
+    # The Skills extension arrived in 2.4 and is provisional: it may change in any
+    # 2.x minor release, so raise the upper bound only after running the tests.
+    "mcp[skills]>=2.4,<2.5",
 ]
 
 [project.urls]
