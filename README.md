@@ -25,6 +25,24 @@ audit, edit, version, publish.
 | Write (9) | `gtm_create`, `gtm_update`, `gtm_sync_workspace`, `gtm_resolve_workspace_conflict`, `gtm_enable_built_in_variables`, `gtm_disable_built_in_variables`, `gtm_move_entities_to_folder`, `gtm_import_template_from_gallery`, `gtm_undelete_version` |
 | Destructive (11), `confirm=true` required | `gtm_delete`, `gtm_revert`, `gtm_revert_built_in_variable`, `gtm_publish_version`, `gtm_set_latest_version`, `gtm_create_version`, `gtm_bulk_update_workspace`, `gtm_combine_containers`, `gtm_move_tag_id`, `gtm_link_destination`, `gtm_reauthorize_environment` |
 
+## 🧭 Skill: best practices
+
+Agents tend to write Custom HTML where the container already has a tag, trigger or
+template for the job. The server ships a skill,
+[`gtm-best-practices`](src/google_tag_manager_mcp/skills/gtm-best-practices/SKILL.md),
+with the principles to work by: look before changing, reuse before creating, keep
+the change small, verify before publishing, explain the result.
+
+Clients that support skills over MCP get it from the server, with nothing to install.
+Claude Code does from v2.1.331: Claude loads the skill when a task needs it, or you
+type `/` and pick `<server>:gtm-best-practices`. On Team and Enterprise plans an admin
+may have to [turn it on](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers),
+and `claude -p` does not support it.
+
+Every other client gets the reuse rule in short form through the server instructions.
+To install the full skill there, copy the `gtm-best-practices` folder into the
+client's skills folder, for example `~/.claude/skills/` for Claude Code.
+
 ## 🔑 Setup
 
 You need a Google Cloud project and the

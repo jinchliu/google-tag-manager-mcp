@@ -372,13 +372,18 @@ def gtm_import_template_from_gallery(
 ) -> dict[str, Any]:
     """Imports a Community Template Gallery template into the workspace.
 
+    Check gtm_list('templates') first; it may be installed already. Tags use the
+    template through their type: copy it from a tag that already does. Otherwise
+    it is usually cvt_<galleryTemplateId>, or cvt_<containerId>_<templateId> when
+    galleryReference has no such id.
+
     Args:
         workspace: Path of the form accounts/{id}/containers/{id}/workspaces/{id}.
         gallery_owner: GitHub owner of the template repository.
         gallery_repository: GitHub repository name of the template.
         gallery_sha: Commit to import; the latest when omitted.
         acknowledge_permissions: Must be true to accept the permissions the
-            template declares.
+            template declares; ask the user first.
 
     Returns:
         The imported CustomTemplate (templateData omitted; gtm_get reads it).

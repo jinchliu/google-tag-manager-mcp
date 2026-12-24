@@ -55,6 +55,7 @@ SLIM_FIELDS: dict[str, tuple[str, ...]] = {
         'name',
         'galleryReference.owner',
         'galleryReference.repository',
+        'galleryReference.galleryTemplateId',
     ),
     'transformations': ('path', 'transformationId', 'name', 'type'),
     'triggers': ('path', 'triggerId', 'name', 'type', 'parentFolderId'),

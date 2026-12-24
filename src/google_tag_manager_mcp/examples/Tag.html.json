@@ -1,5 +1,5 @@
 {
-  "note": "Custom HTML tag (web). The html parameter holds the markup verbatim.",
+  "note": "Custom HTML tag (web). Last resort: check existing tags, built-in types and templates (see the cvt example) first. The html parameter holds the markup verbatim.",
   "body": {
     "name": "cHTML - example",
     "type": "html",
