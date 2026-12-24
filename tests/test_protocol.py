@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 from mcp import Client, StdioServerParameters
 
-from google_tag_manager_mcp import package_version
+from google_tag_manager_mcp import discovery, package_version
+from google_tag_manager_mcp.registry import REGISTRY
 from google_tag_manager_mcp.server import (
     INSTRUCTIONS,
     SERVER_DESCRIPTION,
@@ -79,6 +80,21 @@ async def test_tools_carry_annotations_and_fit_the_limit() -> None:
         for tool in listed:
             needs_confirm = 'confirm' in tool.input_schema.get('properties', {})
             assert needs_confirm == (tool.name in destructive), tool.name
+
+
+async def test_tools_over_deprecated_methods_say_so() -> None:
+    # Fails when an upgraded discovery document deprecates another method.
+    deprecated = {
+        entry.name
+        for entry in REGISTRY
+        for method_id in entry.methods.values()
+        if discovery.method(method_id).deprecated
+    }
+    async with Client(server) as client:
+        listed = (await client.list_tools()).tools
+    descriptions = {tool.name: tool.description or '' for tool in listed}
+    silent = {n for n in deprecated if 'deprecated' not in descriptions[n].lower()}
+    assert silent == set()
 
 
 async def test_tool_errors_reach_the_client_as_text() -> None:

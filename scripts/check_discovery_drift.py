@@ -1,8 +1,10 @@
 """Compares the live Tag Manager v2 discovery document with the bundled one.
 
-Exit status 1 when methods, parameters or schemas differ, which means
-google-api-python-client needs an upgrade and the coverage test will then
-tell which methods lack a tool.
+Exit status 1 when methods, schemas or OAuth scopes differ in any way
+(parameters, enums, deprecation flags, descriptions, ...), which means
+google-api-python-client needs an upgrade and the tests will then tell which
+methods lack a tool or a deprecation notice. Methods the live document marks as
+deprecated are always listed, but do not count as drift by themselves.
 
 Usage: uv run python scripts/check_discovery_drift.py
 """
@@ -18,21 +20,44 @@ LIVE_URL = 'https://tagmanager.googleapis.com/$discovery/rest?version=v2'
 
 
 def method_index(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Flattens a discovery document into method id -> (verb, path, parameter names)."""
+    """Flattens a discovery document into method id -> complete method spec."""
     found: dict[str, dict[str, Any]] = {}
 
     def walk(resources: dict[str, Any]) -> None:
         for resource in resources.values():
             for spec in resource.get('methods', {}).values():
-                found[spec['id']] = {
-                    'httpMethod': spec['httpMethod'],
-                    'path': spec['path'],
-                    'parameters': sorted(spec.get('parameters', {})),
-                }
+                found[spec['id']] = spec
             walk(resource.get('resources', {}))
 
     walk(doc['resources'])
     return found
+
+
+def compare(bundled: Any, live: Any, path: str) -> list[str]:
+    """Lists every leaf that differs between two JSON values, one line each."""
+    if isinstance(bundled, dict) and isinstance(live, dict):
+        lines: list[str] = []
+        for key in sorted(bundled.keys() | live.keys()):
+            here = f'{path}.{key}'
+            if key not in bundled:
+                lines.append(f'ADDED   {here}: {json.dumps(live[key])}')
+            elif key not in live:
+                lines.append(f'REMOVED {here}: {json.dumps(bundled[key])}')
+            else:
+                lines += compare(bundled[key], live[key], here)
+        return lines
+    if bundled == live:
+        return []
+    return [f'CHANGED {path}: {json.dumps(bundled)} -> {json.dumps(live)}']
+
+
+def differences(bundled: dict[str, Any], live: dict[str, Any]) -> list[str]:
+    """Lists the differences in methods, schemas and OAuth scopes."""
+    return [
+        *compare(method_index(bundled), method_index(live), 'methods'),
+        *compare(bundled['schemas'], live['schemas'], 'schemas'),
+        *compare(bundled.get('auth'), live.get('auth'), 'auth'),
+    ]
 
 
 def main() -> int:
@@ -42,25 +67,13 @@ def main() -> int:
     bundled = discovery.document()
     print(f'bundled revision {bundled.get("revision")}')
     print(f'live revision {live.get("revision")}')
-    drift = 0
-    bundled_methods, live_methods = method_index(bundled), method_index(live)
-    for method_id in sorted(set(live_methods) - set(bundled_methods)):
-        print(f'NEW METHOD  {method_id}')
-        drift += 1
-    for method_id in sorted(set(bundled_methods) - set(live_methods)):
-        print(f'GONE METHOD {method_id}')
-        drift += 1
-    for method_id in sorted(set(bundled_methods) & set(live_methods)):
-        if bundled_methods[method_id] != live_methods[method_id]:
-            print(f'CHANGED     {method_id}')
-            print(f'    bundled: {bundled_methods[method_id]}')
-            print(f'    live:    {live_methods[method_id]}')
-            drift += 1
-    for name in sorted(set(live['schemas']) | set(bundled['schemas'])):
-        if live['schemas'].get(name) != bundled['schemas'].get(name):
-            print(f'SCHEMA      {name}')
-            drift += 1
-    print('no drift' if drift == 0 else f'{drift} difference(s)')
+    for method_id, spec in sorted(method_index(live).items()):
+        if spec.get('deprecated'):
+            print(f'deprecated upstream: {method_id}')
+    drift = differences(bundled, live)
+    for line in drift:
+        print(line)
+    print(f'{len(drift)} difference(s)' if drift else 'no drift')
     return 1 if drift else 0
 
 

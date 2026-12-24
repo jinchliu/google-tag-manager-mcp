@@ -165,6 +165,9 @@ def gtm_get(path: str, response_format: render.JsonFormat = 'json') -> CallToolR
     gtag_config). The result is the complete configuration; edit it and send
     the changed keys back with gtm_update.
 
+    Reading a single destination is deprecated by Google and will be removed;
+    use gtm_list with resource=destinations and json_full on its container.
+
     Args:
         path: Full path such as accounts/1/containers/2/workspaces/3/tags/4.
         response_format: json (default) returns the entity as is, except for
