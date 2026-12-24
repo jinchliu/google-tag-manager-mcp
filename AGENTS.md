@@ -70,7 +70,7 @@ src/google_tag_manager_mcp/
 ├── render.py        # Markdown tables, CallToolResult assembly for response_format
 ├── registry.py      # @tool(tier=..., methods=...): annotations, read-only mode, coverage ledger
 ├── examples/        # anonymised example bodies served by gtm_describe_schema
-├── skills/          # Agent Skills served over MCP (SEP-2640); gtm-reuse-first
+├── skills/          # Agent Skills served over MCP (SEP-2640); gtm-best-practices
 └── tools/
     ├── generic.py     # gtm_list/get/create/update/delete/revert (resource or path dispatch)
     ├── containers.py  # lookup, snippet, combine, move_tag_id, link_destination, reauthorize_environment
@@ -107,9 +107,11 @@ tests/
   exactly the destructive tools have a `confirm` parameter.
 - Keep every tool description and the server INSTRUCTIONS under 2 KB (Claude
   Code truncates there); tests assert it.
-- The reuse-before-create rule lives in `skills/gtm-reuse-first/SKILL.md`; its
-  short form is in INSTRUCTIONS and `gtm_create`, for clients that do not load
-  served skills. Keep the order of preference the same in all three.
+- `skills/gtm-best-practices/SKILL.md` holds principles for working in a container,
+  not a task to run: principles first, lookup tables under "Reference". Its
+  reuse-before-create rule has a short form in INSTRUCTIONS and `gtm_create`, for
+  clients that do not load served skills. Keep the order of preference the same in
+  all three.
 - Offline tests use `RecordingHttp`; assert on `url_parts(call)` (path plus a
   parsed query dict), never on raw query-string order.
 - `SERVER_DESCRIPTION` in `server.py` and `description` in `pyproject.toml` are
@@ -151,10 +153,15 @@ tests/
 - fingerprint mismatch is a 400 whose message contains "fingerprint" (not
   412); classify on `error.reason`, not on the request URI, which contains
   `fingerprint=...` itself.
-- A tag, variable or client made from a template has type
+- A tag, variable or client made from a template usually has type
   `cvt_<galleryTemplateId>` when `galleryReference` carries that id, otherwise
-  `cvt_<containerId>_<templateId>` (read from public container exports; the API
-  docs do not say).
+  `cvt_<containerId>_<templateId>`. The API docs do not say. Measured 2026-12 on
+  three web containers: 12 of the 14 templates that had the id and were used by a
+  tag followed the first form, the other two used the second. State it as a
+  default, never as a rule.
+- `gtm_list` with `json_full` on tags, triggers and variables came to about
+  1.5 million characters in a container with 309 tags, the compact tables to a
+  tenth of that. Guidance for agents starts from the tables.
 - `create_version` consumes the workspace. `newWorkspacePath` was absent when
   a non-default workspace was consumed (observed 2026-09-18); treat it as
   optional.

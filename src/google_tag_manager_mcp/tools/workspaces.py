@@ -373,8 +373,9 @@ def gtm_import_template_from_gallery(
     """Imports a Community Template Gallery template into the workspace.
 
     Check gtm_list('templates') first; it may be installed already. Tags use the
-    template through their type: cvt_<galleryTemplateId>, or
-    cvt_<containerId>_<templateId> when galleryReference has no such id.
+    template through their type: copy it from a tag that already does. Otherwise
+    it is usually cvt_<galleryTemplateId>, or cvt_<containerId>_<templateId> when
+    galleryReference has no such id.
 
     Args:
         workspace: Path of the form accounts/{id}/containers/{id}/workspaces/{id}.

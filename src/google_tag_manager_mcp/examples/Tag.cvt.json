@@ -1,5 +1,5 @@
 {
-  "note": "Tag from a template that is already in the container. type is cvt_<galleryTemplateId> when the template's galleryReference has that id, otherwise cvt_<containerId>_<templateId>; easiest is to copy it from a tag that uses the template. Parameter keys are the names in the ___TEMPLATE_PARAMETERS___ section of templateData (gtm_get on the template). The key below is a placeholder.",
+  "note": "Tag from a template that is already in the container. Copy type from a tag that already uses the template. If there is none, it is usually cvt_<galleryTemplateId> when the template's galleryReference has that id (some such templates still use the next form), otherwise cvt_<containerId>_<templateId>. Parameter keys are the names in the ___TEMPLATE_PARAMETERS___ section of templateData (gtm_get on the template). The key below is a placeholder.",
   "body": {
     "name": "Vendor - page view",
     "type": "cvt_1234567_8",
