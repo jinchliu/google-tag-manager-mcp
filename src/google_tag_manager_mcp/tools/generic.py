@@ -218,9 +218,10 @@ def gtm_create(
 ) -> dict[str, Any]:
     """Creates one resource under a parent path.
 
-    Check gtm_list for an existing tag, trigger, variable or template that
-    already does the job, and reuse or gtm_update it instead. Built-in types and
-    installed templates come before html tags, jsm variables and new templates.
+    Check gtm_list first and prefer, in order: an existing entity that does the
+    job, extending one with gtm_update, a built-in type, an installed template,
+    a gallery template. html tags, jsm variables and new templates are the last
+    resort; ask the user before creating one.
 
     Bodies use the API's camelCase JSON; call gtm_describe_schema('Tag') (or
     Trigger, Variable, Folder, Client, Transformation, Zone, GtagConfig,

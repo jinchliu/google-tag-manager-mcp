@@ -35,9 +35,9 @@ nothing on the live site until a version is published. Rollback = publish an
 older version; gtm_set_latest_version is not a rollback.
 
 Reuse before creating: list the workspace's tags, triggers, variables and
-templates first. Prefer, in order: an existing entity, a built-in type, an
-installed template, a gallery template. Custom HTML, Custom JavaScript and new
-templates are the last resort; tell the user why and ask before creating one.
+templates first. Prefer, in order: an existing entity, extending one, a built-in
+type, an installed template, a gallery template. Custom HTML, Custom JavaScript
+and new templates are the last resort; tell the user why and ask before creating.
 
 Entity bodies are the API's camelCase JSON. Call gtm_describe_schema('Tag') (or
 'Trigger', 'Variable', 'Parameter', a method id, ...) for fields, enums and
@@ -54,7 +54,7 @@ confirm=true; ask the user before passing it.
 """
 
 # Served over the MCP Skills extension (SEP-2640); clients without it still get the
-# short form of the rule from INSTRUCTIONS and the tool descriptions.
+# short form of the reuse rule from INSTRUCTIONS and the tool descriptions.
 SKILLS_DIR = Path(__file__).parent / 'skills'
 
 server = MCPServer(

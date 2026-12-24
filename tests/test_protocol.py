@@ -106,11 +106,11 @@ async def test_tool_errors_reach_the_client_as_text() -> None:
         assert 'did you mean Tag' in result.content[0].text
 
 
-async def test_the_reuse_skill_is_served_and_names_real_tools() -> None:
+async def test_the_skill_is_served_and_names_real_tools() -> None:
     async with Client(server, extensions=[SkillsClientExtension()]) as client:
         skills = client.extension(SkillsClientExtension)
         listed = (await skills.list_skills()).skills
-        assert [skill.name for skill in listed] == ['gtm-reuse-first']
+        assert [skill.name for skill in listed] == ['gtm-best-practices']
         text = (await skills.read_file(listed[0])).text
         tools = {tool.name for tool in (await client.list_tools()).tools}
     mentioned = set(re.findall(r'gtm_[a-z_]+', text))
