@@ -29,8 +29,8 @@ SCOPES = tuple(
         'tagmanager.manage.accounts',
     )
 )
-# cloud-platform unlocks nothing in GTM; it is what lets a quota project other
-# than the OAuth client's own be validated.
+# cloud-platform unlocks nothing in GTM, but gcloud rejects a login without it, and
+# it is what lets a quota project other than the OAuth client's own be validated.
 LOGIN_COMMAND = (
     'gcloud auth application-default login'
     ' --client-id-file=YOUR_DESKTOP_CLIENT.json'
@@ -64,6 +64,8 @@ def _safe_popen(*args: Any, **kwargs: Any) -> subprocess.Popen[Any]:
 
 def _default_credentials() -> tuple[Credentials, str | None]:
     """Runs ``google.auth.default()`` with child processes kept off our stdio."""
+    # start() and stop() rather than a with block: Pylance does not narrow a type
+    # assigned inside one, because the context manager might swallow exceptions.
     patcher = patch('subprocess.Popen', new=_safe_popen)
     patcher.start()
     try:
