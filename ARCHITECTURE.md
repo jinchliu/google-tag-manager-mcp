@@ -1,0 +1,116 @@
+# Architecture
+
+How the server works and why it is built this way. The commands and conventions for changing the code are in [AGENTS.md](AGENTS.md).
+
+## Overview
+
+One local process speaks MCP over stdio and calls the Tag Manager API v2 with the user's own Google credentials. It writes nothing to disk. Credentials, the API client and the rate limiter live in memory, and credentials load on the first API call, so the server starts without them.
+
+What it knows about the API comes from the discovery document, Google's machine-readable description of the API, which ships inside `google-api-python-client`. Methods, parameters, enum values, scopes and the nesting of paths are read from there, not written by hand.
+
+## File map
+
+```
+src/google_tag_manager_mcp/
+├── server.py        # MCPServer instance, INSTRUCTIONS, register_tools(), run_server()
+├── auth.py          # Application Default Credentials and setup hints
+├── client.py        # execute(): lock, pacing, retries, HttpError -> ToolError
+├── discovery.py     # index over the discovery document
+├── paths.py         # API path parsing and validation
+├── projection.py    # slim views, merge patch, pagination
+├── render.py        # Markdown tables, CallToolResult for response_format
+├── registry.py      # @tool(tier=..., methods=...), read-only mode, coverage ledger
+├── examples/        # anonymised example bodies served by gtm_describe_schema
+├── skills/          # gtm-best-practices, served over MCP (SEP-2640)
+└── tools/           # generic.py has the six verbs, meta.py the schema lookup
+tests/
+├── conftest.py      # RecordingHttp (HTTP fake under the real client), FakeClock, url_parts
+├── test_coverage.py # every API method is claimed exactly once
+├── test_protocol.py # tool count, annotations, 2 KB limits, served skill
+└── e2e/             # smoke test against the real API
+```
+
+## What happens on a tool call
+
+1. **Validate.** `paths.py` parses the API path and checks its nesting. A destructive tool stops here unless it got `confirm=true`.
+2. **Build the request.** `client.request()` uses the discovery client, which rejects unknown parameters and enum values before anything is sent.
+3. **Queue and pace.** `client.execute()` holds one lock for the whole process, so requests run one at a time. A sliding window allows 20 requests per 100 seconds by default. The API allows 25 per project, and the rest is left for other clients on the same project.
+4. **Retry what is safe.** Rate-limit rejections are retried up to five times. Server errors (5xx) are retried for reads only: the API has no idempotency key, so a retried write could happen twice.
+5. **Translate errors.** A failure becomes a `ToolError` that says what to do next, such as log in with a missing scope, enable the API or check the path. The SDK hides the message of any other exception from the model (verified on mcp 2.4.1).
+6. **Shape the result.** `projection.py` keeps the fields needed to choose and reference an entity, and `render.py` turns them into a Markdown table or JSON.
+
+## Design decisions
+
+### 30 tools for 106 methods
+
+The API repeats a few verbs over many resources. One tool per method would fill the model's context with near-identical definitions and make the right one harder to pick.
+
+- **Six verb tools** cover 83 methods: `gtm_list`, `gtm_get`, `gtm_create`, `gtm_update`, `gtm_delete` and `gtm_revert`. They take the resource or its path as an argument.
+- **23 dedicated tools** cover the other 23, which fit no plain verb, such as publishing a version.
+- **`gtm_describe_schema`** calls no API method. It looks up types and methods offline.
+
+`tests/test_coverage.py` compares the tools with the discovery document. When a library upgrade brings a new method, the test fails until a tool covers it. Until then `gtm_call_api` can reach any method by id; it is off by default.
+
+### API paths as the only locator
+
+Every tool takes the `path` string from an earlier result, for example `accounts/1/containers/2/workspaces/3/tags/4`. One string carries the whole context, so there are no separate ids to mix up, and the last collection in it tells a verb tool which API method to call.
+
+### Three tiers of tools
+
+| Tier | Tools | `confirm=true` |
+|---|---|---|
+| Read | 10 | no |
+| Write | 9 | no |
+| Destructive | 11 | required |
+
+The tier sets the MCP annotations that clients can use for approval prompts, and `GTM_MCP_READ_ONLY=1` registers the read tier only.
+
+`confirm=true` makes the model stop and ask. It is not a security boundary, because the model sets it itself. For a hard limit, use read-only mode or log in with fewer scopes.
+
+Workspace edits have a second safety net: they stay a draft until a version is published. Containers, environments and user permissions have no draft, so changes to them take effect at once.
+
+### Compact tables first
+
+The full configuration of a large container runs to more than a million characters. Lists therefore default to a Markdown table with the fields needed to choose an entity, always including its full `path`. `json` returns the same fields as structured data, and `json_full` returns everything. A container version embeds every entity, so it is summarised the same way.
+
+### Plain API JSON for bodies
+
+`body` and `patch` are the API's own camelCase JSON, the same shape `gtm_get` returns, so what was read can be changed and sent back.
+
+There are no hand-written models, because they could check little. The discovery document marks none of its fields as required, and it does not say which parameter keys a tag type such as `gaawe` expects. Two things help instead:
+
+- `gtm_describe_schema` returns the fields of a type with example bodies.
+- After a 400, the server compares the body with the schema and names unknown fields and invalid enum values.
+
+### Updates as merge patches
+
+`gtm_update` reads the entity, replaces the top-level keys in the patch and writes it back with the fingerprint it read. If the entity changed in between, the API rejects the write; the tool then reads it again and retries once. Lists are replaced whole, so the caller decides what stays in them.
+
+### The user's own Google credentials
+
+The server uses Application Default Credentials, as Google's own [analytics-mcp](https://github.com/googleanalytics/google-analytics-mcp) does, and ships no OAuth client:
+
+- Google's [OAuth policies](https://developers.google.com/identity/protocols/oauth2/policies) forbid committing client credentials to a public repository.
+- The API quota counts per project, so by default all users of a shared client would share one quota.
+
+The price is a longer setup: each user creates an OAuth client in their own project.
+
+### A skill next to the tools
+
+Tool descriptions say how to call a tool, not how to work well in a container. That advice is in the `gtm-best-practices` skill, served over MCP. Not every client loads skills, so its most important rule, reuse before creating, is repeated in the server instructions and in `gtm_create`. The Skills extension is still provisional in the SDK, which is why `pyproject.toml` caps the `mcp` version.
+
+## Measured API behaviour
+
+What Google's documentation leaves out or states differently:
+
+- **Rate limiting** arrives as HTTP 429; the docs say 403. The limits are 25 requests per 100 seconds and 10,000 per day, per project.
+- **Quota project.** `GOOGLE_CLOUD_QUOTA_PROJECT` and the ADC file send the `x-goog-user-project` header. With neither, calls count against the project of the OAuth client. An empty variable does not clear the value in the file.
+- **Scopes** are frozen at login. The table in the README was measured for the delete, publish, version and `set_latest` calls.
+- **Template types** are usually `cvt_<galleryTemplateId>` when `galleryReference` has that id, otherwise `cvt_<containerId>_<templateId>`. Of 14 templates with the id, 12 followed the first form and 2 the second (2026-12).
+- **Response size.** `json_full` of tags, triggers and variables came to about 1.5 million characters in a container with 309 tags, the compact tables to a tenth of that. Templates carry their source code: 8 to 16 of them came to 340,000 to 650,000 characters.
+- **Workspaces.** `create_version` consumes the workspace, and `newWorkspacePath` can be missing from the response (seen 2026-09-18 with a non-default workspace). Free containers allow at most three workspaces.
+
+## Known limits
+
+- **stdio only.** Clients that accept only remote servers cannot use it.
+- **One process, one rate limiter.** Two clients on the same project do not know about each other and can still hit the quota together.
