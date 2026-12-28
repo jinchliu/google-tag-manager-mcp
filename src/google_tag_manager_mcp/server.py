@@ -17,36 +17,39 @@ SERVER_DESCRIPTION = 'A stdio MCP server for Google Tag Manager with full API co
 # Claude Code truncates server instructions at 2KB, so the essentials come first
 # and tests/test_protocol.py asserts the limit.
 INSTRUCTIONS = """\
-Google Tag Manager (GTM) API v2. Every locator argument (parent, path, workspace,
-...) is the API path string from the "path" field of earlier results, for example
-accounts/123/containers/456/workspaces/7/tags/8. Never invent ids: discover
-them with gtm_list.
+Google Tag Manager (GTM) API v2. If the gtm-best-practices skill is available,
+load it before changing or reviewing a container.
+
+Locators (parent, path, workspace, ...) are API paths from the "path" field of
+earlier results, such as accounts/123/containers/456/workspaces/7/tags/8. Take
+ids from gtm_list.
 
 Hierarchy: account > container > workspace > (tags, triggers, variables,
 folders, templates, built_in_variables, clients, transformations, zones,
 gtag_config). Versions and environments belong to a container; user_permissions
 belong to an account. Only server containers have clients and transformations.
 
-Typical flow: gtm_list('accounts') > gtm_list('containers', parent) >
-gtm_list('workspaces', parent) > edit entities in a workspace >
-gtm_get_workspace_status > gtm_create_version (consumes the workspace and
-returns newWorkspacePath) > gtm_publish_version. Editing a workspace changes
-nothing on the live site until a version is published. Rollback = publish an
-older version; gtm_set_latest_version is not a rollback.
+Typical flow: gtm_list accounts, containers, workspaces >
+gtm_get_workspace_status (changes already there) > edit entities >
+gtm_get_workspace_status > gtm_create_version (consumes the workspace, returns
+newWorkspacePath) > gtm_publish_version. The live site changes only when a
+version is published. Rollback = publish an older version;
+gtm_set_latest_version is not a rollback.
 
-Reuse before creating: list the workspace's tags, triggers, variables and
-templates first. Prefer, in order: an existing entity, extending one, a built-in
-type, an installed template, a gallery template. Custom HTML, Custom JavaScript
-and new templates are the last resort; tell the user why and ask before creating.
+Reuse before creating: shortlist from gtm_list's compact tables of tags, triggers,
+variables and templates, then read candidates with gtm_get. Prefer, in order: an
+existing entity, extending one, a built-in type, an installed template, a gallery
+template. Custom HTML, Custom JavaScript and new templates are the last resort;
+explain why and ask the user first.
 
-Entity bodies are the API's camelCase JSON. Call gtm_describe_schema('Tag') (or
-'Trigger', 'Variable', 'Parameter', a method id, ...) for fields, enums and
+Entity bodies are the API's camelCase JSON. gtm_describe_schema('Tag') (or
+'Trigger', 'Variable', 'Parameter', a method id, ...) gives fields, enums and
 examples. gtm_update sends a shallow merge patch (null deletes a key, lists are
-replaced whole). For many edits prefer gtm_bulk_update_workspace, one request.
+replaced whole). For many edits use gtm_bulk_update_workspace, one request.
 
-Quota is 25 requests per 100 seconds, so prefer one gtm_list (json_full returns
-complete configs) over loops of gtm_get. Built-in triggers (ids starting
-21474795) never appear in trigger lists.
+json_full returns complete configs, hundreds of KB in a large container. Quota:
+25 requests per 100 seconds. Built-in triggers (ids starting 21474795) never
+appear in trigger lists.
 
 Destructive tools (delete, revert, publish, create_version, set_latest,
 bulk_update, combine, move_tag_id, link_destination, reauthorize) require

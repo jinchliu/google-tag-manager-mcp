@@ -1,6 +1,6 @@
 ---
 name: gtm-best-practices
-description: Best practices for Google Tag Manager (GTM). Reuse existing tags, triggers, variables and templates before creating new ones, prefer built-in types over custom code, keep changes small, and verify before publishing. Use when adding, changing or reviewing anything in a GTM container, such as pixels, conversions, events or custom templates.
+description: "Best practices for Google Tag Manager (GTM): reuse before creating, built-in types before custom code, verify before publishing. Use when adding, fixing, reviewing or publishing anything in a GTM container, such as event tracking, GA4 tags, ad conversions, pixels or templates."
 ---
 
 # Google Tag Manager best practices

@@ -86,8 +86,8 @@ def gtm_list(
         resource: The collection to list.
         parent: Path of the enclosing resource, copied from earlier results.
         response_format: markdown (default, compact table), json (same slim
-            fields as structured data) or json_full (complete configurations,
-            the way to read many tags without one gtm_get per tag).
+            fields as structured data) or json_full (complete configurations;
+            saves requests, but runs to hundreds of KB in a large container).
         include_deleted: version_headers only; include deleted versions.
         include_google_tags: accounts only; include Google tag accounts.
         page_token: Continue a listing that reported more pages.
