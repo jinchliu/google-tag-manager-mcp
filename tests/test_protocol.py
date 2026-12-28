@@ -17,6 +17,7 @@ from google_tag_manager_mcp.server import (
     SERVER_DESCRIPTION,
     SERVER_NAME,
     SERVER_TITLE,
+    SKILLS_DIR,
     server,
 )
 
@@ -45,6 +46,11 @@ def test_pyproject_summary_matches_the_server_description() -> None:
 
 def test_instructions_fit_the_claude_code_truncation_limit() -> None:
     assert len(INSTRUCTIONS.encode()) <= CLAUDE_CODE_TEXT_LIMIT
+
+
+def test_instructions_name_a_bundled_skill() -> None:
+    names = [p.parent.name for p in SKILLS_DIR.glob('*/SKILL.md')]
+    assert any(f'{name} skill' in INSTRUCTIONS for name in names)
 
 
 async def test_stdio_transport_completes_the_handshake() -> None:
