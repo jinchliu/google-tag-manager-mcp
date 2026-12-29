@@ -112,7 +112,7 @@ Tools marked with \* are hard to undo. They run only with `confirm=true`, and th
 
 ## 🧭 Skill: best practices
 
-Agents tend to write Custom HTML where the container already has a tag, trigger or template for the job. The server ships an [Agent Skill](https://agentskills.io), [`gtm-best-practices`](https://github.com/jinchliu/google-tag-manager-mcp/blob/main/src/google_tag_manager_mcp/skills/gtm-best-practices/SKILL.md), with the principles to work by: look before changing, reuse before creating, keep the change small, verify before publishing, explain the result.
+Agents tend to write custom code, such as Custom HTML tags, Custom JavaScript variables and custom templates, where the container already has something for the job. The server ships an [Agent Skill](https://agentskills.io), [`gtm-best-practices`](https://github.com/jinchliu/google-tag-manager-mcp/blob/main/src/google_tag_manager_mcp/skills/gtm-best-practices/SKILL.md), with the principles to work by: look before changing, reuse before creating, keep the change small, verify before publishing, explain the result.
 
 How an agent gets it depends on the client:
 
