@@ -1,6 +1,6 @@
 # Architecture
 
-How the server works and why it is built this way. The commands and conventions for changing the code are in [AGENTS.md](AGENTS.md).
+How the server works and why it is built this way. The commands and conventions for changing the code are in [AGENTS.md](AGENTS.md), and the ways to sign in are in [docs/authentication.md](docs/authentication.md).
 
 ## Overview
 
@@ -29,6 +29,8 @@ tests/
 ├── test_coverage.py # every API method is claimed exactly once
 ├── test_protocol.py # tool count, annotations, 2 KB limits, served skill
 └── e2e/             # smoke test against the real API
+docs/
+└── authentication.md # how signing in works, scopes, service accounts, gcloud
 ```
 
 ## What happens on a tool call
@@ -119,7 +121,7 @@ What Google's documentation leaves out or states differently:
 
 - **Rate limiting** arrives as HTTP 429; the docs say 403. The limits are 25 requests per 100 seconds and 10,000 per day, per project.
 - **Quota project.** `GOOGLE_CLOUD_QUOTA_PROJECT` and the ADC file send the `x-goog-user-project` header. With neither, calls count against the project of the OAuth client. Another project than that needs the `cloud-platform` scope, so a saved login never sends the header. An empty variable does not clear the value in the file.
-- **Scopes** are frozen at login. The table in the README was measured for the delete, publish, version and `set_latest` calls.
+- **Scopes** are frozen at login. The table in `docs/authentication.md` was measured for the delete, publish, version and `set_latest` calls.
 - **Template types** are usually `cvt_<galleryTemplateId>` when `galleryReference` has that id, otherwise `cvt_<containerId>_<templateId>`. Of 14 templates with the id, 12 followed the first form and 2 the second (2026-12).
 - **Response size.** `json_full` of tags, triggers and variables came to about 1.5 million characters in a container with 309 tags, the compact tables to a tenth of that. Templates carry their source code: 8 to 16 of them came to 340,000 to 650,000 characters.
 - **Workspaces.** `create_version` consumes the workspace. The response names a replacement in `newWorkspacePath` after the default workspace, but not after another one (2026-12). Free containers allow at most three workspaces.
