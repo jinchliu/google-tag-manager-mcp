@@ -1,10 +1,10 @@
 # Architecture
 
-How the server works and why it is built this way. The commands and conventions for changing the code are in [AGENTS.md](AGENTS.md).
+How the server works and why it is built this way. The commands and conventions for changing the code are in [AGENTS.md](AGENTS.md), and the ways to sign in are in [docs/authentication.md](docs/authentication.md).
 
 ## Overview
 
-One local process speaks MCP over stdio and calls the Tag Manager API v2 with the user's own Google credentials. It writes nothing to disk. Credentials, the API client and the rate limiter live in memory, and credentials load on the first API call, so the server starts without them.
+One local process speaks MCP over stdio and calls the Tag Manager API v2 with the user's own Google credentials. The server writes nothing to disk; only the `login` command does. Credentials, the API client and the rate limiter live in memory, and credentials load on the first API call, so the server starts without them.
 
 What it knows about the API comes from the discovery document, Google's machine-readable description of the API, which ships inside `google-api-python-client`. Methods, parameters, enum values, scopes and the nesting of paths are read from there, not written by hand.
 
@@ -13,7 +13,8 @@ What it knows about the API comes from the discovery document, Google's machine-
 ```
 src/google_tag_manager_mcp/
 ├── server.py        # MCPServer instance, INSTRUCTIONS, register_tools(), run_server()
-├── auth.py          # Application Default Credentials and setup hints
+├── auth.py          # which credentials to use, and setup hints
+├── login.py         # the `login` command: browser sign-in, saves the credentials
 ├── client.py        # execute(): lock, pacing, retries, HttpError -> ToolError
 ├── discovery.py     # index over the discovery document
 ├── paths.py         # API path parsing and validation
@@ -28,6 +29,8 @@ tests/
 ├── test_coverage.py # every API method is claimed exactly once
 ├── test_protocol.py # tool count, annotations, 2 KB limits, served skill
 └── e2e/             # smoke test against the real API
+docs/
+└── authentication.md # how signing in works, scopes, service accounts, gcloud
 ```
 
 ## What happens on a tool call
@@ -88,12 +91,25 @@ There are no hand-written models, because they could check little. The discovery
 
 ### The user's own Google credentials
 
-The server uses Application Default Credentials, as Google's own [analytics-mcp](https://github.com/googleanalytics/google-analytics-mcp) does, and ships no OAuth client:
+Every user brings an OAuth client of their own. The package ships none:
 
 - Google's [OAuth policies](https://developers.google.com/identity/protocols/oauth2/policies) forbid committing client credentials to a public repository.
 - The API quota counts per project, so by default all users of a shared client would share one quota.
 
-The price is a longer setup: each user creates an OAuth client in their own project.
+Two things keep that setup short:
+
+- **Personal mode** in the Google Cloud console creates the project and the client on one page, with no consent screen to configure and no verification. Enabling the Tag Manager API stays a step of its own. The client works only for the account that created it, which suits a local server.
+- **`google-tag-manager-mcp login`** replaces gcloud. It runs the browser flow for desktop apps (loopback redirect with PKCE) and asks for Tag Manager scopes only, whereas gcloud insists on `cloud-platform`.
+
+Credentials are looked up in this order, so setups from before `login` existed keep working:
+
+1. `GOOGLE_APPLICATION_CREDENTIALS`
+2. `~/.config/google-tag-manager-mcp/credentials.json`, written by `login`
+3. gcloud's Application Default Credentials file
+
+The saved file holds the client, the refresh token and the scopes that were granted, not the ones asked for, because google-auth logs a warning on every refresh that returns fewer scopes than it requested. The path ignores `XDG_CONFIG_HOME`: desktop apps do not inherit shell variables, so the server could look elsewhere than `login` wrote.
+
+Only `login` opens a browser. An MCP client may run it unattended or time out while someone signs in, so in the server an expired login becomes an error that names the command to run. After such an error the server drops its credentials and reads them again on the next call, so it needs no restart.
 
 ### A skill next to the tools
 
@@ -104,11 +120,13 @@ Tool descriptions say how to call a tool, not how to work well in a container. T
 What Google's documentation leaves out or states differently:
 
 - **Rate limiting** arrives as HTTP 429; the docs say 403. The limits are 25 requests per 100 seconds and 10,000 per day, per project.
-- **Quota project.** `GOOGLE_CLOUD_QUOTA_PROJECT` and the ADC file send the `x-goog-user-project` header. With neither, calls count against the project of the OAuth client. An empty variable does not clear the value in the file.
-- **Scopes** are frozen at login. The table in the README was measured for the delete, publish, version and `set_latest` calls.
+- **Quota project.** `GOOGLE_CLOUD_QUOTA_PROJECT` and the ADC file send the `x-goog-user-project` header. With neither, calls count against the project of the OAuth client. Another project than that needs the `cloud-platform` scope, so a saved login never sends the header. An empty variable does not clear the value in the file.
+- **Scopes** are frozen at login. The table in `docs/authentication.md` was measured for the delete, publish, version and `set_latest` calls.
 - **Template types** are usually `cvt_<galleryTemplateId>` when `galleryReference` has that id, otherwise `cvt_<containerId>_<templateId>`. Of 14 templates with the id, 12 followed the first form and 2 the second (2026-12).
 - **Response size.** `json_full` of tags, triggers and variables came to about 1.5 million characters in a container with 309 tags, the compact tables to a tenth of that. Templates carry their source code: 8 to 16 of them came to 340,000 to 650,000 characters.
-- **Workspaces.** `create_version` consumes the workspace, and `newWorkspacePath` can be missing from the response (seen 2026-09-18 with a non-default workspace). Free containers allow at most three workspaces.
+- **Workspaces.** `create_version` consumes the workspace. The response names a replacement in `newWorkspacePath` after the default workspace, but not after another one (2026-12). Free containers allow at most three workspaces.
+- **Merge conflicts.** `create_version` in a conflicted workspace answers 200 with only a `syncStatus` and creates nothing, so the tool turns that into an error. `sync` never lists the workspace's own changes.
+- **`set_latest`** on an older version adds a copy named `Restored_<id>` and makes that the latest. On the latest version it changes nothing.
 
 ## Known limits
 

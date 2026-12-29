@@ -2,7 +2,7 @@ import google.auth.exceptions
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from google_tag_manager_mcp import client
+from google_tag_manager_mcp import auth, client
 
 LIST = 'accounts.containers.workspaces.tags.list'
 UPDATE = 'accounts.containers.workspaces.tags.update'
@@ -90,7 +90,9 @@ def test_gives_up_after_max_retries(http, clock):
     assert len(http.calls) == client.MAX_RETRIES + 1
 
 
-def test_scope_error_names_the_needed_scopes_and_the_login_command(http, clock):
+def test_scope_error_names_the_needed_scopes_and_the_login_command(
+    http, clock, login_file
+):
     http.queue(
         error_body(
             'PERMISSION_DENIED',
@@ -147,16 +149,39 @@ def test_400_diagnoses_unknown_fields_and_bad_enums(http, clock):
     assert "gtm_describe_schema('Tag')" in text
 
 
+def test_error_text_is_short_and_loses_no_detail(http, clock):
+    first = {'message': 'name: Required.\n', 'reason': 'badRequest'}
+    second = {'message': 'type: Unknown.', 'reason': 'badRequest'}
+    error = {'code': 400, 'message': 'name: Required.', 'errors': [first, second]}
+    http.queue({'error': error}, 400)
+    with pytest.raises(ToolError) as info:
+        client.execute(list_request(), mutating=False)
+    assert str(info.value) == (
+        'Invalid request (HTTP 400): name: Required.; type: Unknown'
+    )
+
+    rule = {'@type': 'BadRequest', 'fieldViolations': [{'field': 'tag.name'}]}
+    http.queue({'error': {'code': 400, 'message': 'Bad', 'details': [rule]}}, 400)
+    with pytest.raises(ToolError, match='tag.name'):
+        client.execute(list_request(), mutating=False)
+
+
 def test_404_explains_paths(http, clock):
     http.queue(error_body('NOT_FOUND', 'notFound', 'Not found'), 404)
     with pytest.raises(ToolError, match='Check the path against gtm_list'):
         client.execute(list_request(), mutating=False)
 
 
-def test_refresh_error_asks_for_a_new_login(http, clock):
+def test_refresh_error_asks_for_a_new_login(http, clock, login_file, monkeypatch):
+    monkeypatch.setattr(auth, '_credentials', object())
+    login_file.parent.mkdir()
+    login_file.touch()
     http.queue(google.auth.exceptions.RefreshError('expired'))
-    with pytest.raises(ToolError, match='Log in again'):
+    with pytest.raises(ToolError, match=f'Log in again.*\\n.*{auth.LOGIN_COMMAND}'):
         client.execute(list_request(), mutating=False)
+    # The next call has to read the new login, without a restart.
+    assert auth._credentials is None
+    assert client._service is None
 
 
 def test_network_error_is_reported(http, clock):

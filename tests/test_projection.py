@@ -113,7 +113,6 @@ def test_slim_status():
                 },
             }
         ],
-        'syncStatus': {'mergeConflict': True},
     }
     summary = projection.slim_status(status)
     assert summary['changes'] == [
@@ -139,7 +138,10 @@ def test_slim_status():
             'baseStatus': 'deleted',
         }
     ]
-    assert summary['syncStatus'] == {'mergeConflict': True}
+    assert projection.slim_sync({'mergeConflict': status['mergeConflict']}) == {
+        'syncStatus': {},
+        'mergeConflicts': summary['mergeConflicts'],
+    }
 
 
 def test_slim_entity_without_a_known_kind():

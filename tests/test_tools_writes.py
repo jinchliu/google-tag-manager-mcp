@@ -152,6 +152,8 @@ def test_sync_workspace_reports_conflicts(http):
     text = workspaces.gtm_sync_workspace(WORKSPACE).content[0].text
     assert 'syncStatus: {"mergeConflict":true}' in text
     assert 'merge conflicts: 1 items' in text
+    # The API leaves the workspace's changes out; '0 items' would read as lost work.
+    assert 'changes:' not in text
     assert url_parts(http.last) == (f'{API}{WORKSPACE}:sync', {})
 
 
@@ -176,7 +178,9 @@ def test_bulk_update_needs_confirmation_and_returns_slim_rows(http):
         {'changes': [{'changeStatus': 'added', 'tag': {'path': TAG_PATH, 'name': 'T'}}]}
     )
     result = workspaces.gtm_bulk_update_workspace(
-        WORKSPACE, [{'changeStatus': 'added', 'tag': {'name': 'T'}}], confirm=True
+        WORKSPACE,
+        [{'changeStatus': 'added', 'tag': {'tagId': 'new_1', 'name': 'T'}}],
+        confirm=True,
     )
     assert result == {
         'count': 1,
@@ -186,7 +190,7 @@ def test_bulk_update_needs_confirmation_and_returns_slim_rows(http):
     }
     assert url_parts(http.last) == (f'{API}{WORKSPACE}/bulk_update', {})
     assert http.last['body'] == {
-        'changes': [{'changeStatus': 'added', 'tag': {'name': 'T'}}]
+        'changes': [{'changeStatus': 'added', 'tag': {'tagId': 'new_1', 'name': 'T'}}]
     }
 
 
@@ -227,6 +231,10 @@ def test_built_in_variables(http):
         f'{API}{WORKSPACE}/built_in_variables:revert',
         {'type': ['pageUrl']},
     )
+    http.queue({})  # how the API says false
+    assert workspaces.gtm_revert_built_in_variable(
+        WORKSPACE, 'pageUrl', confirm=True
+    ) == {'enabled': False}
 
 
 def test_invalid_built_in_variable_type_is_a_tool_error(http):

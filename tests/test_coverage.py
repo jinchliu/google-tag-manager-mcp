@@ -180,7 +180,7 @@ DRIVERS: dict[str, Driver] = {
     'gtm_create_version': lambda r: (
         workspaces.gtm_create_version,
         {'workspace': WORKSPACE, 'confirm': True},
-        {},
+        {'containerVersion': {}},
     ),
     'gtm_import_template_from_gallery': lambda r: (
         workspaces.gtm_import_template_from_gallery,

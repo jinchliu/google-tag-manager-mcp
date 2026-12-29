@@ -34,6 +34,8 @@ DEFAULT_REQUESTS_PER_WINDOW = 20
 MAX_RETRIES = 5
 MAX_SLEEP_SECONDS = 30.0
 COOL_DOWN_INTERVAL_SECONDS = 4.0
+# A proxy may answer with a whole HTML page.
+MAX_DETAIL_CHARS = 500
 # Legacy endpoints report rate limiting as 403 with one of these reasons;
 # current ones use 429. Both are retried.
 RETRYABLE_REASONS = frozenset(
@@ -115,6 +117,14 @@ def service() -> Any:
         return _service
 
 
+def _forget_credentials() -> None:
+    """Drops the client and its credentials, so a new login needs no restart."""
+    global _service
+    with _service_lock:
+        _service = None
+        auth.forget()
+
+
 def request(method_id: str, **kwargs: Any) -> Any:
     """Builds the ``HttpRequest`` for a method id with the API's keyword arguments.
 
@@ -139,9 +149,10 @@ def execute(http_request: Any, *, mutating: bool) -> dict[str, Any]:
             try:
                 response = http_request.execute(num_retries=0)
             except google.auth.exceptions.RefreshError as error:
+                _forget_credentials()
                 raise ToolError(
                     'Google credentials could not be refreshed (expired or revoked).'
-                    f' Log in again:\n  {auth.LOGIN_COMMAND}'
+                    f' Log in again, then retry:\n  {auth.renew_command()}'
                 ) from error
             except (OSError, httplib2.HttpLib2Error) as error:
                 raise ToolError(
@@ -219,14 +230,28 @@ def _method_for(http_request: Any) -> discovery.Method | None:
     return discovery.methods().get(str(method_id).removeprefix(discovery.SERVICE + '.'))
 
 
+def _api_text(error: HttpError) -> str:
+    """Returns what the API said: its message, and details that add to it.
+
+    ``str(error)`` also has the request URL and usually says the message twice.
+    """
+    details = error.error_details
+    parts: list[str] = []
+    for part in [error.reason, *(details if isinstance(details, list) else [details])]:
+        if isinstance(part, dict):
+            part = part.get('message') or json.dumps(part)
+        text = str(part).strip()[:MAX_DETAIL_CHARS]
+        if text and text not in parts:
+            parts.append(text)
+    return '; '.join(parts).rstrip('.') or 'no message'
+
+
 def _message(
     status: int, reasons: set[str], error: HttpError, http_request: Any
 ) -> str:
     """Maps an API error to a message that tells the caller what to do."""
     spec = _method_for(http_request)
-    text = str(error)
-    # Classify on the API's own message; the repr also contains the request
-    # URI, whose query string (fingerprint=...) must not be mistaken for it.
+    text = _api_text(error)
     reason = str(error.reason).lower()
     if (
         'ACCESS_TOKEN_SCOPE_INSUFFICIENT' in reasons
@@ -237,18 +262,18 @@ def _message(
             if spec
             else 'tagmanager.*'
         )
+        _forget_credentials()
         return (
             f'The credentials lack a scope this call needs (one of: {needed}).'
-            f' Log in again with all scopes:\n  {auth.LOGIN_COMMAND}'
+            f' Log in again with all scopes, then retry:\n  {auth.renew_command()}'
         )
     if 'accessNotConfigured' in reasons or 'SERVICE_DISABLED' in reasons:
         return (
             'The Tag Manager API is not enabled on the quota project, or the'
             f' quota project points at the wrong GCP project: {error.reason}\n'
-            'Either enable it there:\n'
-            '  gcloud services enable tagmanager.googleapis.com'
-            ' --project=THAT_PROJECT\n'
-            'or set GOOGLE_CLOUD_QUOTA_PROJECT to a project that has it enabled.'
+            f'Enable it in that project: {auth.ENABLE_API_URL}\n'
+            'With gcloud credentials, setting GOOGLE_CLOUD_QUOTA_PROJECT to a'
+            ' project that has it enabled works too.'
         )
     if status == 412 or (status == 400 and 'fingerprint' in reason):
         return (

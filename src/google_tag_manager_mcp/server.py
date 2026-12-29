@@ -31,7 +31,7 @@ belong to an account. Only server containers have clients and transformations.
 
 Typical flow: gtm_list accounts, containers, workspaces >
 gtm_get_workspace_status (changes already there) > edit entities >
-gtm_get_workspace_status > gtm_create_version (consumes the workspace, returns
+gtm_get_workspace_status > gtm_create_version (consumes the workspace, may return
 newWorkspacePath) > gtm_publish_version. The live site changes only when a
 version is published. Rollback = publish an older version;
 gtm_set_latest_version is not a rollback.

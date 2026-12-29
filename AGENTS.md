@@ -22,6 +22,9 @@ uv run python scripts/check_discovery_drift.py
 npx @modelcontextprotocol/inspector --cli .venv/bin/google-tag-manager-mcp \
   --method tools/call --tool-name gtm_describe_schema --tool-arg name=Folder
 
+# Sign in, once, for calls to the real API
+uv run google-tag-manager-mcp login path/to/client.json
+
 # Smoke test against the real API, in a throwaway container only
 GTM_MCP_E2E_CONTAINER=accounts/A/containers/C uv run pytest -m e2e tests/e2e
 ```
@@ -34,7 +37,9 @@ GTM_MCP_E2E_CONTAINER=accounts/A/containers/C uv run pytest -m e2e tests/e2e
 - Write tools as plain `def` that return a `dict` or a `CallToolResult`. The SDK wraps a union return type in `{"result": ...}`.
 - The order of preference for reuse is in the skill, in `INSTRUCTIONS` and in `gtm_create`. Change all three together.
 - In tests, assert on `url_parts(call)`, which ignores the order of query parameters.
-- Write comments and docs in English. `README.md` is also the PyPI page, so its links are absolute.
+- Write comments and docs in English.
+- `README.md` is for a wide audience: keep it to benefits and steps, for any MCP client. Technical detail goes in `docs/` or `ARCHITECTURE.md`. It is also the PyPI page, so its links are absolute.
+- List a new tool in the table in `README.md`, with a `*` if it is destructive.
 
 ## Gotchas
 

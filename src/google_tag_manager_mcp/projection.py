@@ -150,8 +150,8 @@ def slim_entity(wrapper: dict[str, Any]) -> dict[str, Any]:
 
 
 def slim_status(status: dict[str, Any]) -> dict[str, Any]:
-    """Summarises GetWorkspaceStatusResponse (also used for sync results)."""
-    summary: dict[str, Any] = {
+    """Summarises GetWorkspaceStatusResponse."""
+    return {
         'changes': [
             slim_entity(change) for change in status.get('workspaceChange', [])
         ],
@@ -159,9 +159,16 @@ def slim_status(status: dict[str, Any]) -> dict[str, Any]:
             slim_conflict(conflict) for conflict in status.get('mergeConflict', [])
         ],
     }
-    if 'syncStatus' in status:
-        summary['syncStatus'] = status['syncStatus']
-    return summary
+
+
+def slim_sync(response: dict[str, Any]) -> dict[str, Any]:
+    """Summarises SyncWorkspaceResponse, which never lists the workspace's changes."""
+    return {
+        'syncStatus': response.get('syncStatus', {}),
+        'mergeConflicts': [
+            slim_conflict(conflict) for conflict in response.get('mergeConflict', [])
+        ],
+    }
 
 
 def slim_conflict(conflict: dict[str, Any]) -> dict[str, Any]:
