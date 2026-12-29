@@ -4,6 +4,7 @@ Status, sync, preview, versioning, built-in variables, folder contents and
 gallery imports.
 """
 
+import json
 from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -14,18 +15,6 @@ from google_tag_manager_mcp.registry import Tier, require_confirm, tool
 from google_tag_manager_mcp.tools.versions import version_result
 
 _FOLDER_ENTITY_KINDS = {'tag': 'tags', 'trigger': 'triggers', 'variable': 'variables'}
-
-
-def status_result(
-    full: dict[str, Any], response_format: render.ResponseFormat
-) -> CallToolResult:
-    """Builds the result for a status-like response (getStatus, sync)."""
-    return render.result(
-        response_format,
-        full=full,
-        slim=lambda: projection.slim_status(full),
-        markdown=render.status,
-    )
 
 
 @tool(tier=Tier.READ, methods={None: 'accounts.containers.workspaces.getStatus'})
@@ -44,7 +33,12 @@ def gtm_get_workspace_status(
         client.request('accounts.containers.workspaces.getStatus', path=str(location)),
         mutating=False,
     )
-    return status_result(full, response_format)
+    return render.result(
+        response_format,
+        full=full,
+        slim=lambda: projection.slim_status(full),
+        markdown=render.status,
+    )
 
 
 @tool(tier=Tier.READ, methods={None: 'accounts.containers.workspaces.quick_preview'})
@@ -148,7 +142,8 @@ def gtm_sync_workspace(
 
     Needed before a version can be created when the container moved on. The
     result lists merge conflicts; resolve each with
-    gtm_resolve_workspace_conflict.
+    gtm_resolve_workspace_conflict. The workspace's own changes are kept but
+    not listed; see gtm_get_workspace_status.
 
     Args:
         workspace: Path of the form accounts/{id}/containers/{id}/workspaces/{id}.
@@ -159,7 +154,12 @@ def gtm_sync_workspace(
         client.request('accounts.containers.workspaces.sync', path=str(location)),
         mutating=True,
     )
-    return status_result(full, response_format)
+    return render.result(
+        response_format,
+        full=full,
+        slim=lambda: projection.slim_sync(full),
+        markdown=render.status,
+    )
 
 
 @tool(
@@ -202,9 +202,13 @@ def gtm_bulk_update_workspace(
     Each change is an Entity: {"changeStatus": "added" | "updated" |
     "deleted", "tag": {...}} (or trigger, variable, folder, client,
     transformation, zone, gtagConfig, customTemplate, builtInVariable).
-    Updated and deleted entities need their ids. This is the efficient way to
-    make many edits under the 25 requests / 100 s quota. Requires
-    confirm=true because a single call can delete entities.
+    Updated and deleted entities need their ids. Added ones need a temporary
+    id that is unique in the call, new_1, new_2 and so on, in their id field
+    (tagId, triggerId, ...). Others in the call can refer to it, such as a new
+    tag with "firingTriggerId": ["new_1"].
+
+    This is the efficient way to make many edits under the 25 requests / 100 s
+    quota. Requires confirm=true because a single call can delete entities.
 
     Args:
         workspace: Path of the form accounts/{id}/containers/{id}/workspaces/{id}.
@@ -305,7 +309,7 @@ def gtm_revert_built_in_variable(
     require_confirm(confirm, f'Reverting built-in variable {type} in {location!s}')
     # The template appends /built_in_variables:revert to the workspace path
     # itself, unlike delete, whose path already names the collection.
-    return client.execute(
+    response = client.execute(
         client.request(
             'accounts.containers.workspaces.built_in_variables.revert',
             path=str(location),
@@ -313,6 +317,8 @@ def gtm_revert_built_in_variable(
         ),
         mutating=True,
     )
+    # The API leaves the field out when it is false.
+    return {'enabled': response.get('enabled', False)}
 
 
 @tool(
@@ -422,10 +428,11 @@ def gtm_create_version(
 ) -> CallToolResult:
     """Turns the workspace into a new container version. Requires confirm=true.
 
-    The workspace is consumed: continue in the workspace named by
-    newWorkspacePath. Nothing goes live until gtm_publish_version. If
-    syncStatus reports a merge conflict, run gtm_sync_workspace and resolve
-    the conflicts first. Free containers allow at most 3 workspaces.
+    The workspace is consumed. Continue in the one named by newWorkspacePath;
+    when that is null, as it is after a workspace other than the default one,
+    pick another with gtm_list or create one. Nothing goes live until
+    gtm_publish_version. A workspace with merge conflicts yields an error and
+    no version. Free containers allow at most 3 workspaces.
 
     Args:
         workspace: Path of the form accounts/{id}/containers/{id}/workspaces/{id}.
@@ -445,6 +452,19 @@ def gtm_create_version(
         ),
         mutating=True,
     )
+    # The API answers 200 here too, with nothing but the reason.
+    if 'containerVersion' not in full:
+        if full.get('syncStatus', {}).get('mergeConflict'):
+            raise ToolError(
+                f'No version was created: {location!s} conflicts with the latest'
+                ' version. Run gtm_sync_workspace to list the conflicts, settle each'
+                ' with gtm_resolve_workspace_conflict, then call this again.'
+            )
+        raise ToolError(
+            f'No version was created from {location!s}. The API answered'
+            f' {json.dumps(full)}. gtm_quick_preview_workspace shows whether the'
+            ' workspace compiles.'
+        )
     flags = {
         'compilerError': full.get('compilerError', False),
         'newWorkspacePath': full.get('newWorkspacePath'),

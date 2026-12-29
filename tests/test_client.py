@@ -149,6 +149,23 @@ def test_400_diagnoses_unknown_fields_and_bad_enums(http, clock):
     assert "gtm_describe_schema('Tag')" in text
 
 
+def test_error_text_is_short_and_loses_no_detail(http, clock):
+    first = {'message': 'name: Required.\n', 'reason': 'badRequest'}
+    second = {'message': 'type: Unknown.', 'reason': 'badRequest'}
+    error = {'code': 400, 'message': 'name: Required.', 'errors': [first, second]}
+    http.queue({'error': error}, 400)
+    with pytest.raises(ToolError) as info:
+        client.execute(list_request(), mutating=False)
+    assert str(info.value) == (
+        'Invalid request (HTTP 400): name: Required.; type: Unknown'
+    )
+
+    rule = {'@type': 'BadRequest', 'fieldViolations': [{'field': 'tag.name'}]}
+    http.queue({'error': {'code': 400, 'message': 'Bad', 'details': [rule]}}, 400)
+    with pytest.raises(ToolError, match='tag.name'):
+        client.execute(list_request(), mutating=False)
+
+
 def test_404_explains_paths(http, clock):
     http.queue(error_body('NOT_FOUND', 'notFound', 'Not found'), 404)
     with pytest.raises(ToolError, match='Check the path against gtm_list'):

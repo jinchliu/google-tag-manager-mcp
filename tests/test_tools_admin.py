@@ -123,3 +123,14 @@ def test_create_version_lifts_the_new_workspace_path(http):
     assert 'containerVersionId: 6' in text
     assert url_parts(http.last) == (f'{API}{WORKSPACE}:create_version', {})
     assert http.last['body'] == {'name': 'v6', 'notes': 'n'}
+
+
+def test_create_version_without_a_version_is_an_error(http):
+    http.queue({'syncStatus': {'mergeConflict': True}})
+    with pytest.raises(ToolError, match='No version was created.*gtm_sync_workspace'):
+        workspaces.gtm_create_version(WORKSPACE, confirm=True)
+    http.queue({'compilerError': True})
+    with pytest.raises(
+        ToolError, match='No version was created.*"compilerError": true'
+    ):
+        workspaces.gtm_create_version(WORKSPACE, confirm=True)

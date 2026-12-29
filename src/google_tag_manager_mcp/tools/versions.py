@@ -96,17 +96,19 @@ def gtm_publish_version(
 
 @tool(tier=Tier.DESTRUCTIVE, methods={None: 'accounts.containers.versions.set_latest'})
 def gtm_set_latest_version(version: str, confirm: bool = False) -> dict[str, Any]:
-    """Makes a version the "latest": the base new workspaces sync from.
+    """Makes a version's content the "latest": the base new workspaces sync from.
 
-    This is not a rollback and does not change what is live; use
-    gtm_publish_version for that. Requires confirm=true.
+    For an older version the API adds a copy named Restored_{id} and makes that
+    the latest, so the returned path differs from the one passed in. This is not
+    a rollback and does not change what is live; use gtm_publish_version for
+    that. Requires confirm=true.
 
     Args:
         version: Path of the form accounts/{id}/containers/{id}/versions/{id}.
         confirm: Must be true; ask the user first.
 
     Returns:
-        A summary of the version.
+        A summary of the version that is now the latest.
     """
     location = paths.expect(version, 'versions')
     require_confirm(confirm, f'Setting {location!s} as the latest version')

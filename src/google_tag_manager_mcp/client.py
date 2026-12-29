@@ -34,6 +34,8 @@ DEFAULT_REQUESTS_PER_WINDOW = 20
 MAX_RETRIES = 5
 MAX_SLEEP_SECONDS = 30.0
 COOL_DOWN_INTERVAL_SECONDS = 4.0
+# A proxy may answer with a whole HTML page.
+MAX_DETAIL_CHARS = 500
 # Legacy endpoints report rate limiting as 403 with one of these reasons;
 # current ones use 429. Both are retried.
 RETRYABLE_REASONS = frozenset(
@@ -228,14 +230,28 @@ def _method_for(http_request: Any) -> discovery.Method | None:
     return discovery.methods().get(str(method_id).removeprefix(discovery.SERVICE + '.'))
 
 
+def _api_text(error: HttpError) -> str:
+    """Returns what the API said: its message, and details that add to it.
+
+    ``str(error)`` also has the request URL and usually says the message twice.
+    """
+    details = error.error_details
+    parts: list[str] = []
+    for part in [error.reason, *(details if isinstance(details, list) else [details])]:
+        if isinstance(part, dict):
+            part = part.get('message') or json.dumps(part)
+        text = str(part).strip()[:MAX_DETAIL_CHARS]
+        if text and text not in parts:
+            parts.append(text)
+    return '; '.join(parts).rstrip('.') or 'no message'
+
+
 def _message(
     status: int, reasons: set[str], error: HttpError, http_request: Any
 ) -> str:
     """Maps an API error to a message that tells the caller what to do."""
     spec = _method_for(http_request)
-    text = str(error)
-    # Classify on the API's own message; the repr also contains the request
-    # URI, whose query string (fingerprint=...) must not be mistaken for it.
+    text = _api_text(error)
     reason = str(error.reason).lower()
     if (
         'ACCESS_TOKEN_SCOPE_INSUFFICIENT' in reasons

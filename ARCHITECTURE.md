@@ -122,7 +122,9 @@ What Google's documentation leaves out or states differently:
 - **Scopes** are frozen at login. The table in the README was measured for the delete, publish, version and `set_latest` calls.
 - **Template types** are usually `cvt_<galleryTemplateId>` when `galleryReference` has that id, otherwise `cvt_<containerId>_<templateId>`. Of 14 templates with the id, 12 followed the first form and 2 the second (2026-12).
 - **Response size.** `json_full` of tags, triggers and variables came to about 1.5 million characters in a container with 309 tags, the compact tables to a tenth of that. Templates carry their source code: 8 to 16 of them came to 340,000 to 650,000 characters.
-- **Workspaces.** `create_version` consumes the workspace, and `newWorkspacePath` can be missing from the response (seen 2026-09-18 with a non-default workspace). Free containers allow at most three workspaces.
+- **Workspaces.** `create_version` consumes the workspace. The response names a replacement in `newWorkspacePath` after the default workspace, but not after another one (2026-12). Free containers allow at most three workspaces.
+- **Merge conflicts.** `create_version` in a conflicted workspace answers 200 with only a `syncStatus` and creates nothing, so the tool turns that into an error. `sync` never lists the workspace's own changes.
+- **`set_latest`** on an older version adds a copy named `Restored_<id>` and makes that the latest. On the latest version it changes nothing.
 
 ## Known limits
 

@@ -132,19 +132,23 @@ def version(summary: dict[str, Any]) -> str:
 
 
 def status(summary: dict[str, Any]) -> str:
-    """Renders a workspace status / sync summary: changes and merge conflicts."""
-    parts = [
-        collection(
-            'changes',
-            summary.get('changes', []),
-            ('kind', 'path', 'name', 'changeStatus'),
-        ),
+    """Renders the parts that a workspace status or sync summary has."""
+    parts = []
+    if 'syncStatus' in summary:
+        parts.append(key_values({'syncStatus': summary['syncStatus']}))
+    if 'changes' in summary:
+        parts.append(
+            collection(
+                'changes',
+                summary['changes'],
+                ('kind', 'path', 'name', 'changeStatus'),
+            )
+        )
+    parts.append(
         collection(
             'merge conflicts',
-            summary.get('mergeConflicts', []),
+            summary['mergeConflicts'],
             ('kind', 'path', 'name', 'workspaceStatus', 'baseStatus'),
-        ),
-    ]
-    if 'syncStatus' in summary:
-        parts.insert(0, key_values({'syncStatus': summary['syncStatus']}))
+        )
+    )
     return '\n\n'.join(parts)
