@@ -2,7 +2,7 @@ import google.auth.exceptions
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from google_tag_manager_mcp import client
+from google_tag_manager_mcp import auth, client
 
 LIST = 'accounts.containers.workspaces.tags.list'
 UPDATE = 'accounts.containers.workspaces.tags.update'
@@ -90,7 +90,9 @@ def test_gives_up_after_max_retries(http, clock):
     assert len(http.calls) == client.MAX_RETRIES + 1
 
 
-def test_scope_error_names_the_needed_scopes_and_the_login_command(http, clock):
+def test_scope_error_names_the_needed_scopes_and_the_login_command(
+    http, clock, login_file
+):
     http.queue(
         error_body(
             'PERMISSION_DENIED',
@@ -153,10 +155,16 @@ def test_404_explains_paths(http, clock):
         client.execute(list_request(), mutating=False)
 
 
-def test_refresh_error_asks_for_a_new_login(http, clock):
+def test_refresh_error_asks_for_a_new_login(http, clock, login_file, monkeypatch):
+    monkeypatch.setattr(auth, '_credentials', object())
+    login_file.parent.mkdir()
+    login_file.touch()
     http.queue(google.auth.exceptions.RefreshError('expired'))
-    with pytest.raises(ToolError, match='Log in again'):
+    with pytest.raises(ToolError, match=f'Log in again.*\\n.*{auth.LOGIN_COMMAND}'):
         client.execute(list_request(), mutating=False)
+    # The next call has to read the new login, without a restart.
+    assert auth._credentials is None
+    assert client._service is None
 
 
 def test_network_error_is_reported(http, clock):

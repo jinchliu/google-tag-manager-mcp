@@ -4,10 +4,10 @@ Runs serially against a throwaway container and cleans up after itself:
 workspace -> variable, trigger, tag -> update -> status -> revert -> delete ->
 delete workspace. The version chain (create_version + publish) additionally
 needs GTM_MCP_E2E_PUBLISH=1 because it changes what the container serves.
-Credentials come from ADC as in production; set GOOGLE_CLOUD_QUOTA_PROJECT
-when the ADC quota project has no Tag Manager API enabled. Cleanup deletes
-the workspaces it created, which needs the tagmanager.delete.containers
-scope; without it the run leaves a workspace behind.
+Credentials are found as in production, a saved login before gcloud's ADC; with
+ADC, set GOOGLE_CLOUD_QUOTA_PROJECT when its quota project has no Tag Manager
+API enabled. Cleanup deletes the workspaces it created, which needs the
+tagmanager.delete.containers scope; without it the run leaves a workspace behind.
 """
 
 import os

@@ -1,19 +1,26 @@
-"""Application Default Credentials, resolved the way Google's analytics-mcp does.
+"""Finds the Google credentials that API calls run with.
 
-No OAuth client ships with this package. Users create a Desktop client in their
-own Google Cloud project and log in with gcloud; google-auth then finds the
-credentials through ``GOOGLE_APPLICATION_CREDENTIALS`` or the gcloud ADC file,
-and the quota project through the ADC file or ``GOOGLE_CLOUD_QUOTA_PROJECT``.
+No OAuth client ships with this package; every user brings their own. The first
+of these that exists wins:
+
+1. ``GOOGLE_APPLICATION_CREDENTIALS``, the standard variable.
+2. ``CREDENTIALS_FILE``, written by ``google-tag-manager-mcp login``.
+3. gcloud's Application Default Credentials (ADC) file.
+
+``google.auth.default()`` handles 1 and 3, including their quota project.
 """
 
+import os
 import subprocess
 import threading
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import google.auth
 import google.auth.exceptions
 from google.auth.credentials import Credentials
+from google.oauth2.credentials import Credentials as UserCredentials
 from mcp.server.mcpserver.exceptions import ToolError
 
 SCOPE_PREFIX = 'https://www.googleapis.com/auth/'
@@ -29,20 +36,35 @@ SCOPES = tuple(
         'tagmanager.manage.accounts',
     )
 )
+# expanduser() rather than Path.home(), which raises when there is no home directory.
+CREDENTIALS_FILE = Path(
+    os.path.expanduser('~/.config/google-tag-manager-mcp/credentials.json')
+)
+
+# Google's one-page setup for a client that only its creator can sign in with.
+PERSONAL_MODE_URL = 'https://console.cloud.google.com/auth/overview/personal'
+ENABLE_API_URL = (
+    'https://console.cloud.google.com/flows/enableapi?apiid=tagmanager.googleapis.com'
+)
+LOGIN_COMMAND = 'google-tag-manager-mcp login'
 # cloud-platform unlocks nothing in GTM, but gcloud rejects a login without it, and
 # it is what lets a quota project other than the OAuth client's own be validated.
-LOGIN_COMMAND = (
+GCLOUD_LOGIN_COMMAND = (
     'gcloud auth application-default login'
     ' --client-id-file=YOUR_DESKTOP_CLIENT.json'
     f' --scopes={",".join((*SCOPES, SCOPE_PREFIX + "cloud-platform"))}'
 )
 SETUP_HINT = (
-    'Set up Application Default Credentials with your own OAuth client:\n'
-    '  1. gcloud services enable tagmanager.googleapis.com --project=YOUR_PROJECT\n'
-    '  2. Create a Desktop OAuth client in that project and download its JSON\n'
-    f'  3. {LOGIN_COMMAND}\n'
-    'Calls count against the quota of the project that owns the OAuth\n'
-    'client; set GOOGLE_CLOUD_QUOTA_PROJECT to use another project.'
+    'The user sets this up once, in a browser and a terminal:\n'
+    f'  1. Open {PERSONAL_MODE_URL}\n'
+    '     with the Google account that has access to Tag Manager, create a\n'
+    '     Desktop app client for an AI-powered agent and download its JSON.\n'
+    '  2. Enable the Tag Manager API in the project that step 1 created:\n'
+    f'     {ENABLE_API_URL}\n'
+    f'  3. Run: {LOGIN_COMMAND} PATH_TO_THAT_JSON\n'
+    'Other ways to sign in, such as a service account:\n'
+    'https://github.com/jinchliu/google-tag-manager-mcp/blob/main/docs/'
+    'authentication.md'
 )
 
 _lock = threading.Lock()
@@ -74,13 +96,52 @@ def _default_credentials() -> tuple[Credentials, str | None]:
         patcher.stop()
 
 
+def _uses_login_file() -> bool:
+    return (
+        not os.environ.get('GOOGLE_APPLICATION_CREDENTIALS')
+        and CREDENTIALS_FILE.exists()
+    )
+
+
+def _login_credentials() -> Credentials:
+    """Reads the file that the login command wrote.
+
+    ``GOOGLE_CLOUD_QUOTA_PROJECT`` is not applied here: a login asks for no
+    cloud-platform scope, so it can only use the quota of the client's own project.
+    """
+    try:
+        saved: Credentials = UserCredentials.from_authorized_user_file(  # type: ignore[no-untyped-call]
+            str(CREDENTIALS_FILE)
+        )
+    except (OSError, ValueError) as error:
+        raise ToolError(
+            f'Cannot read the saved login in {CREDENTIALS_FILE}: {error}\n{SETUP_HINT}'
+        ) from error
+    return saved
+
+
 def credentials() -> Credentials:
-    """Loads ADC once per process; thread-safe."""
+    """Loads the credentials once per process, or until ``forget()``; thread-safe."""
     global _credentials
     with _lock:
         if _credentials is None:
+            if _uses_login_file():
+                _credentials = _login_credentials()
+                return _credentials
             try:
                 _credentials, _ = _default_credentials()
             except google.auth.exceptions.DefaultCredentialsError as error:
                 raise ToolError(f'No Google credentials found. {SETUP_HINT}') from error
         return _credentials
+
+
+def forget() -> None:
+    """Drops the loaded credentials, so that the next call reads them again."""
+    global _credentials
+    with _lock:
+        _credentials = None
+
+
+def renew_command() -> str:
+    """Returns the command that renews the credentials now in use."""
+    return LOGIN_COMMAND if _uses_login_file() else GCLOUD_LOGIN_COMMAND

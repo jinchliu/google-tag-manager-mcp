@@ -1,6 +1,7 @@
 """Shared fixtures: an HTTP-layer fake for the discovery client and a fake clock."""
 
 import json
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -8,8 +9,8 @@ import httplib2
 import pytest
 from googleapiclient.discovery import build
 
+from google_tag_manager_mcp import auth, discovery
 from google_tag_manager_mcp import client as client_module
-from google_tag_manager_mcp import discovery
 from google_tag_manager_mcp.server import register_tools
 
 register_tools()
@@ -99,3 +100,13 @@ def http(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> RecordingHttp:
     )
     monkeypatch.setattr(client_module, '_service', service)
     return fake
+
+
+@pytest.fixture
+def login_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Points auth at an empty folder, away from the developer's own login."""
+    path = tmp_path / 'config' / 'credentials.json'
+    monkeypatch.setattr(auth, 'CREDENTIALS_FILE', path)
+    monkeypatch.setattr(auth, '_credentials', None)
+    monkeypatch.delenv('GOOGLE_APPLICATION_CREDENTIALS', raising=False)
+    return path

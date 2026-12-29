@@ -31,6 +31,7 @@ classifiers = [
 ]
 dependencies = [
     "google-api-python-client>=2.200.0",
+    "google-auth-oauthlib>=1.6.0",
     # The Skills extension arrived in 2.4 and is provisional: it may change in any
     # 2.x minor release, so raise the upper bound only after running the tests.
     "mcp[skills]>=2.4,<2.5",
@@ -77,7 +78,13 @@ strict = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["googleapiclient.*", "google_auth_httplib2", "httplib2"]
+module = [
+    "google_auth_httplib2",
+    "google_auth_oauthlib.*",
+    "googleapiclient.*",
+    "httplib2",
+    "oauthlib.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

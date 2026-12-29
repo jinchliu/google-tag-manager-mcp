@@ -115,6 +115,14 @@ def service() -> Any:
         return _service
 
 
+def _forget_credentials() -> None:
+    """Drops the client and its credentials, so a new login needs no restart."""
+    global _service
+    with _service_lock:
+        _service = None
+        auth.forget()
+
+
 def request(method_id: str, **kwargs: Any) -> Any:
     """Builds the ``HttpRequest`` for a method id with the API's keyword arguments.
 
@@ -139,9 +147,10 @@ def execute(http_request: Any, *, mutating: bool) -> dict[str, Any]:
             try:
                 response = http_request.execute(num_retries=0)
             except google.auth.exceptions.RefreshError as error:
+                _forget_credentials()
                 raise ToolError(
                     'Google credentials could not be refreshed (expired or revoked).'
-                    f' Log in again:\n  {auth.LOGIN_COMMAND}'
+                    f' Log in again, then retry:\n  {auth.renew_command()}'
                 ) from error
             except (OSError, httplib2.HttpLib2Error) as error:
                 raise ToolError(
@@ -237,18 +246,18 @@ def _message(
             if spec
             else 'tagmanager.*'
         )
+        _forget_credentials()
         return (
             f'The credentials lack a scope this call needs (one of: {needed}).'
-            f' Log in again with all scopes:\n  {auth.LOGIN_COMMAND}'
+            f' Log in again with all scopes, then retry:\n  {auth.renew_command()}'
         )
     if 'accessNotConfigured' in reasons or 'SERVICE_DISABLED' in reasons:
         return (
             'The Tag Manager API is not enabled on the quota project, or the'
             f' quota project points at the wrong GCP project: {error.reason}\n'
-            'Either enable it there:\n'
-            '  gcloud services enable tagmanager.googleapis.com'
-            ' --project=THAT_PROJECT\n'
-            'or set GOOGLE_CLOUD_QUOTA_PROJECT to a project that has it enabled.'
+            f'Enable it in that project: {auth.ENABLE_API_URL}\n'
+            'With gcloud credentials, setting GOOGLE_CLOUD_QUOTA_PROJECT to a'
+            ' project that has it enabled works too.'
         )
     if status == 412 or (status == 400 and 'fingerprint' in reason):
         return (
