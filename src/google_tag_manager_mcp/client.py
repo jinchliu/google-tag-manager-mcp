@@ -265,7 +265,8 @@ def _message(
         _forget_credentials()
         return (
             f'The credentials lack a scope this call needs (one of: {needed}).'
-            f' Log in again with all scopes, then retry:\n  {auth.renew_command()}'
+            ' Log in again with all scopes, then retry:\n'
+            f'  {auth.renew_command(every_scope=True)}'
         )
     if 'accessNotConfigured' in reasons or 'SERVICE_DISABLED' in reasons:
         return (

@@ -66,6 +66,8 @@ def test_a_saved_login_wins_over_gcloud(adc, login_file, monkeypatch):
     assert credentials.expired
     assert adc == []
     assert auth.renew_command() == auth.LOGIN_COMMAND
+    every_scope = auth.renew_command(every_scope=True)
+    assert every_scope == f'{auth.LOGIN_COMMAND} --scopes all'
 
 
 def test_the_standard_variable_wins_over_a_saved_login(adc, login_file, monkeypatch):

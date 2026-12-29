@@ -47,6 +47,7 @@ ENABLE_API_URL = (
     'https://console.cloud.google.com/flows/enableapi?apiid=tagmanager.googleapis.com'
 )
 LOGIN_COMMAND = 'google-tag-manager-mcp login'
+EVERY_SCOPE = 'all'  # The value of --scopes that asks for all of SCOPES.
 # cloud-platform unlocks nothing in GTM, but gcloud rejects a login without it, and
 # it is what lets a quota project other than the OAuth client's own be validated.
 GCLOUD_LOGIN_COMMAND = (
@@ -142,6 +143,12 @@ def forget() -> None:
         _credentials = None
 
 
-def renew_command() -> str:
-    """Returns the command that renews the credentials now in use."""
-    return LOGIN_COMMAND if _uses_login_file() else GCLOUD_LOGIN_COMMAND
+def renew_command(*, every_scope: bool = False) -> str:
+    """Returns the command that renews the credentials now in use.
+
+    Without ``every_scope``, a saved login keeps the scopes it has, so that renewing
+    it does not undo a choice such as read-only access.
+    """
+    if not _uses_login_file():
+        return GCLOUD_LOGIN_COMMAND
+    return f'{LOGIN_COMMAND} --scopes {EVERY_SCOPE}' if every_scope else LOGIN_COMMAND

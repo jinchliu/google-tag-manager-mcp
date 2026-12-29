@@ -19,6 +19,7 @@ from google_tag_manager_mcp import auth, main
 from google_tag_manager_mcp import login as login_module
 
 CLIENT = {'client_id': '1-a.apps.googleusercontent.com', 'client_secret': 'shh'}
+OTHER_CLIENT = {'client_id': '2-b.apps.googleusercontent.com', 'client_secret': 'psst'}
 
 
 class FakeGoogle:
@@ -154,6 +155,90 @@ def test_a_second_login_needs_no_client_file(google, http, run, client_file):
     assert google.consent['scope'] == auth.SCOPES[0]
 
 
+def test_signing_in_again_does_not_widen_the_scopes(
+    google, http, run, client_file, capsys
+):
+    http.queue({})
+    run(str(client_file), '--scopes', 'tagmanager.readonly')
+    assert 'same scopes as last time' not in capsys.readouterr().out
+    http.queue({})
+    run()
+    assert google.consent['scope'] == auth.SCOPES[0]
+    assert 'same scopes as last time: tagmanager.readonly' in capsys.readouterr().out
+    http.queue({})
+    run('--scopes', 'all')
+    assert google.consent['scope'].split() == list(auth.SCOPES)
+    http.queue({})
+    run()
+    assert google.consent['scope'].split() == list(auth.SCOPES)
+    assert 'same scopes as last time' not in capsys.readouterr().out
+
+
+def test_another_client_does_not_lose_the_previous_one(
+    google, http, run, client_file, login_file, capsys
+):
+    http.queue({})
+    run(str(client_file), '--scopes', 'tagmanager.readonly')
+    client_file.write_text(json.dumps({'installed': OTHER_CLIENT}))
+    http.queue({})
+    run(str(client_file))
+    assert json.loads(login_file.read_text())['client_id'] == OTHER_CLIENT['client_id']
+
+    kept = login_file.with_name('client-1-a.json')
+    assert f'login "{kept}"' in capsys.readouterr().out
+    assert json.loads(kept.read_text()) == {
+        'installed': {**CLIENT, 'scopes': [auth.SCOPES[0]]}
+    }
+    if sys.platform != 'win32':
+        assert stat.S_IMODE(kept.stat().st_mode) == 0o600
+
+    # The printed command switches back, with the scopes that client had.
+    http.queue({})
+    run(str(kept))
+    assert google.consent['client_id'] == CLIENT['client_id']
+    assert google.consent['scope'] == auth.SCOPES[0]
+    assert login_file.with_name('client-2-b.json').exists()
+
+
+def test_the_same_client_is_not_kept_twice(google, http, run, client_file, login_file):
+    for _ in range(2):
+        http.queue({})
+        run(str(client_file))
+    assert [p.name for p in login_file.parent.iterdir()] == [login_file.name]
+
+
+def test_a_broken_login_file_can_be_replaced(
+    google, http, run, client_file, login_file
+):
+    login_file.parent.mkdir()
+    login_file.write_text('not json')
+    http.queue({})
+    run(str(client_file))
+    assert json.loads(login_file.read_text())['client_id'] == CLIENT['client_id']
+
+
+def test_a_home_relative_path_works_without_a_shell(
+    google, http, run, client_file, tmp_path, monkeypatch
+):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('USERPROFILE', str(tmp_path))
+    http.queue({})
+    run(f'~/{client_file.name}')
+    assert google.consent['client_id'] == CLIENT['client_id']
+
+
+def test_a_failed_save_leaves_no_secrets_behind(
+    google, run, client_file, login_file, monkeypatch
+):
+    def locked(source, target):
+        raise PermissionError(13, 'Permission denied')
+
+    monkeypatch.setattr(login_module.os, 'replace', locked)
+    with pytest.raises(SystemExit, match='cannot write .*: Permission denied'):
+        run(str(client_file))
+    assert list(login_file.parent.iterdir()) == []
+
+
 def test_only_granted_scopes_are_saved(
     google, http, run, client_file, login_file, capsys
 ):
@@ -161,7 +246,9 @@ def test_only_granted_scopes_are_saved(
     http.queue({})
     run(str(client_file))
     assert json.loads(login_file.read_text())['scopes'] == [auth.SCOPES[0]]
-    assert 'Not granted' in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert 'Not granted' in output
+    assert 'sign in with --scopes' in output
 
 
 def test_a_failed_login_keeps_the_previous_one(google, http, run, client_file):

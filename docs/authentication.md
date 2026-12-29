@@ -8,16 +8,19 @@ You sign in with an OAuth client of your own, so nothing passes through a third 
 
 `google-tag-manager-mcp login` saves the login in `~/.config/google-tag-manager-mcp/credentials.json`, readable by you alone. The file includes the client, so you can delete the downloaded JSON.
 
-- **Sign in again:** run `google-tag-manager-mcp login` without a file.
+- **Sign in again:** run `google-tag-manager-mcp login` without a file. It asks for the scopes you granted last time.
+- **Switch to another client:** run `login` with its JSON. The client it replaces is kept in the same folder as `client-<id>.json`, and `login` prints the command that switches back to it.
 - **Use another browser or profile:** add `--no-browser` and open the link it prints.
 - **"The API is not enabled":** enable the [Tag Manager API](https://console.cloud.google.com/flows/enableapi?apiid=tagmanager.googleapis.com) in the project that owns the client. Google may need a few minutes to apply it, and there is no need to sign in again.
 
 ## Scopes
 
-By default, `login` asks for every Tag Manager scope. To grant less, pass `--scopes` and leave out the ones you do not want. For read-only access, keep only `tagmanager.readonly`. Tools that need another scope then fail with a message that says which.
+With a new client, `login` asks for every Tag Manager scope. To grant less, pass `--scopes` and leave out the ones you do not want. For read-only access, keep only `tagmanager.readonly`. Tools that need another scope then fail with a message that says which.
+
+Signing in again without a file keeps that choice. To change it, pass `--scopes` again; `--scopes all` asks for every scope.
 
 ```bash
-# Every scope, the same as login without --scopes
+# Every scope, the same as --scopes all
 google-tag-manager-mcp login path/to/client.json \
   --scopes tagmanager.readonly,\
 tagmanager.edit.containers,\
@@ -44,7 +47,7 @@ A Personal mode client works only for the Google account that created it. Anyone
 
 | Your case | What to do |
 |---|---|
-| You use several Google accounts | Create one client per account, and sign in with the one you need |
+| You use several Google accounts | Create one client per account, and run `login` with the JSON of the one you need. To go back to an earlier one, use the command that `login` printed when you switched |
 | Your company does not let you create projects | Ask an admin for a project or for a client from the next row |
 | Several people share one client | [Create a Desktop app client](https://support.google.com/cloud/answer/15549257) in a normal project with the Tag Manager API enabled, then everyone runs `login` with its JSON. Set the audience to **Internal** within one Google Workspace organization. Otherwise choose **External** and publish it to production, because refresh tokens expire after seven days while it is in testing; people see an "unverified app" page first |
 | Nobody is there to sign in | Use a service account: add its email as a user in GTM and point `GOOGLE_APPLICATION_CREDENTIALS` at its key. Version history then shows the service account, not you |
