@@ -93,19 +93,31 @@ def test_gives_up_after_max_retries(http, clock):
 def test_scope_error_names_the_needed_scopes_and_the_login_command(
     http, clock, login_file
 ):
-    http.queue(
-        error_body(
-            'PERMISSION_DENIED',
-            'insufficientPermissions',
-            'Request had insufficient authentication scopes.',
-        ),
-        403,
+    error = error_body(
+        'PERMISSION_DENIED',
+        'insufficientPermissions',
+        'Request had insufficient authentication scopes.',
     )
+    http.queue(error, 403)
     with pytest.raises(ToolError) as info:
         client.execute(list_request(), mutating=False)
     text = str(info.value)
     assert 'tagmanager.readonly' in text
     assert 'gcloud auth application-default login' in text
+
+
+def test_scope_error_with_a_saved_login_asks_for_every_scope(http, clock, login_file):
+    login_file.parent.mkdir()
+    login_file.touch()
+    error = error_body(
+        'PERMISSION_DENIED',
+        'insufficientPermissions',
+        'Request had insufficient authentication scopes.',
+    )
+    http.queue(error, 403)
+    # A plain login would ask for the scopes it already has.
+    with pytest.raises(ToolError, match=f'{auth.LOGIN_COMMAND} --scopes all'):
+        client.execute(list_request(), mutating=False)
 
 
 def test_api_not_enabled_points_at_the_quota_project(http, clock):
@@ -177,7 +189,7 @@ def test_refresh_error_asks_for_a_new_login(http, clock, login_file, monkeypatch
     login_file.parent.mkdir()
     login_file.touch()
     http.queue(google.auth.exceptions.RefreshError('expired'))
-    with pytest.raises(ToolError, match=f'Log in again.*\\n.*{auth.LOGIN_COMMAND}'):
+    with pytest.raises(ToolError, match=f'Log in again.*\\n.*{auth.LOGIN_COMMAND}$'):
         client.execute(list_request(), mutating=False)
     # The next call has to read the new login, without a restart.
     assert auth._credentials is None

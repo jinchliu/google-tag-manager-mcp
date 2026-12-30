@@ -32,8 +32,8 @@ def main() -> None:
     )
     login_parser.add_argument(
         '--scopes',
-        help='comma-separated scopes to ask for, such as tagmanager.readonly'
-        ' (default: every Tag Manager scope)',
+        help='comma-separated scopes to ask for, such as tagmanager.readonly, or all'
+        ' (default: all with a new client file, else those of the last login)',
     )
     login_parser.add_argument(
         '--no-browser',

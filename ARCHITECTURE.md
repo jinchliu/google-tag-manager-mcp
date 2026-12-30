@@ -109,6 +109,11 @@ Credentials are looked up in this order, so setups from before `login` existed k
 
 The saved file holds the client, the refresh token and the scopes that were granted, not the ones asked for, because google-auth logs a warning on every refresh that returns fewer scopes than it requested. The path ignores `XDG_CONFIG_HOME`: desktop apps do not inherit shell variables, so the server could look elsewhere than `login` wrote.
 
+Signing in again does not silently undo the last login:
+
+- Without a client file, `login` asks for the saved scopes. Asking for all of them would turn a read-only login into a full one when it expires and the user runs the command from the error. Only the error for a missing scope names `--scopes all`.
+- When another client replaces the saved one, `login` first copies the old client and its scopes to `client-<id>.json` next to it, in the format of Google's JSON. Google offers that JSON only once. The copy has no refresh token, because the token would stay valid in a file nobody looks at.
+
 Only `login` opens a browser. An MCP client may run it unattended or time out while someone signs in, so in the server an expired login becomes an error that names the command to run. After such an error the server drops its credentials and reads them again on the next call, so it needs no restart.
 
 ### A skill next to the tools
