@@ -6,6 +6,7 @@ tells the model what to do next. A direct ``request.execute()`` anywhere else
 is a bug.
 """
 
+import http.client
 import json
 import logging
 import os
@@ -117,6 +118,43 @@ def service() -> Any:
         return _service
 
 
+class _SendOnce(httplib2.HTTPSConnectionWithTimeout):  # type: ignore[misc]
+    """A connection that reports a missing answer instead of asking again.
+
+    httplib2 takes these two errors for a stale connection and sends the request
+    once more, whatever its method and ``httplib2.RETRIES``.
+    """
+
+    def getresponse(self) -> Any:
+        """Reads the answer, with an error that httplib2 does not retry."""
+        try:
+            return super().getresponse()
+        except (http.client.BadStatusLine, http.client.ResponseNotReady) as error:
+            raise ConnectionError(str(error)) from error
+
+
+class _WriteTransport:
+    """Sends an API request at most once, on a connection of its own.
+
+    A kept connection may have gone stale, and without the resend a write on it
+    would fail for no reason. Token refreshes inside the wrapped transport keep
+    the resend, because they change nothing in Tag Manager.
+    """
+
+    def __init__(self, transport: Any) -> None:
+        """Wraps the authorized transport of a request."""
+        self._transport = transport
+
+    def request(self, *args: Any, **kwargs: Any) -> Any:
+        """Forwards one request, with fresh connections before and after it."""
+        self._transport.close()
+        try:
+            return self._transport.request(*args, connection_type=_SendOnce, **kwargs)
+        finally:
+            # Reads keep the resend, so they must not reuse this connection.
+            self._transport.close()
+
+
 def _forget_credentials() -> None:
     """Drops the client and its credentials, so a new login needs no restart."""
     global _service
@@ -143,11 +181,14 @@ def execute(http_request: Any, *, mutating: bool) -> dict[str, Any]:
     With ``mutating=True`` only rate-limit rejections are retried, because the
     API has no idempotency key and a retried 5xx could duplicate a write.
     """
+    transport = http_request.http
+    if mutating:
+        transport = _WriteTransport(transport)
     with _call_lock:
         for attempt in range(MAX_RETRIES + 1):
             pacer.wait()
             try:
-                response = http_request.execute(num_retries=0)
+                response = http_request.execute(http=transport, num_retries=0)
             except google.auth.exceptions.RefreshError as error:
                 _forget_credentials()
                 raise ToolError(
@@ -155,9 +196,15 @@ def execute(http_request: Any, *, mutating: bool) -> dict[str, Any]:
                     f' Log in again, then retry:\n  {auth.renew_command()}'
                 ) from error
             except (OSError, httplib2.HttpLib2Error) as error:
+                hint = (
+                    ' The change may have been made all the same: read the target'
+                    ' before you repeat this call.'
+                    if mutating
+                    else ''
+                )
                 raise ToolError(
                     f'Network error reaching tagmanager.googleapis.com: {error!r}.'
-                    ' Check connectivity and proxy settings.'
+                    f' Check connectivity and proxy settings.{hint}'
                 ) from error
             except HttpError as error:
                 status = int(error.status_code)

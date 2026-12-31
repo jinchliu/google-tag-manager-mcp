@@ -28,6 +28,7 @@ tests/
 ├── conftest.py      # RecordingHttp (HTTP fake under the real client), FakeClock, url_parts
 ├── test_coverage.py # every API method is claimed exactly once
 ├── test_protocol.py # tool count, annotations, 2 KB limits, served skill
+├── test_transport.py # dropped connections, with the real httplib2 and a local server
 └── e2e/             # smoke test against the real API
 docs/
 └── authentication.md # how signing in works, scopes, service accounts, gcloud
@@ -36,10 +37,10 @@ server.json          # the entry in the MCP Registry, published by release.yml
 
 ## What happens on a tool call
 
-1. **Validate.** `paths.py` parses the API path and checks its nesting. A destructive tool stops here unless it got `confirm=true`.
+1. **Validate.** `paths.py` parses the API path and checks its nesting and its ids. The discovery client puts a path into the URL as it is, so an id with `:` or `?` could turn the call into another method, such as `publish`. A destructive tool stops here unless it got `confirm=true`.
 2. **Build the request.** `client.request()` uses the discovery client, which rejects unknown parameters and enum values before anything is sent.
 3. **Queue and pace.** `client.execute()` holds one lock for the whole process, so requests run one at a time. A sliding window allows 20 requests per 100 seconds by default. The API allows 25 per project, and the rest is left for other clients on the same project.
-4. **Retry what is safe.** Rate-limit rejections are retried up to five times. Server errors (5xx) are retried for reads only: the API has no idempotency key, so a retried write could happen twice.
+4. **Retry what is safe.** Rate-limit rejections are retried up to five times. Server errors (5xx) are retried for reads only: the API has no idempotency key, so a retried write could happen twice. For the same reason a write gets a connection of its own: when a connection closes without an answer, httplib2 sends the request again, whatever its method. The error then tells the model to read the target before it repeats the call.
 5. **Translate errors.** A failure becomes a `ToolError` that says what to do next, such as log in with a missing scope, enable the API or check the path. The SDK hides the message of any other exception from the model (verified on mcp 2.4.1).
 6. **Shape the result.** `projection.py` keeps the fields needed to choose and reference an entity, and `render.py` turns them into a Markdown table or JSON.
 
@@ -67,7 +68,7 @@ Every tool takes the `path` string from an earlier result, for example `accounts
 | Write | 9 | no |
 | Destructive | 11 | required |
 
-The tier sets the MCP annotations that clients can use for approval prompts, and `GTM_MCP_READ_ONLY=1` registers the read tier only.
+The tier sets the MCP annotations that clients can use for approval prompts, and `GTM_MCP_READ_ONLY=1` registers the read tier only. So does any other value except `0`, `false`, `no`, `off` and an empty one, because a typo must not allow writes.
 
 `confirm=true` makes the model stop and ask. It is not a security boundary, because the model sets it itself. For a hard limit, use read-only mode or log in with fewer scopes.
 

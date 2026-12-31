@@ -8,7 +8,7 @@ from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from google_tag_manager_mcp import client, discovery
+from google_tag_manager_mcp import client, discovery, paths
 from google_tag_manager_mcp.registry import Tier, require_confirm, tool
 
 
@@ -73,8 +73,8 @@ def gtm_call_api(
 
     Use it only for methods the dedicated tools do not cover yet (the API
     gains methods over time). Look the method up with gtm_describe_schema
-    first. Query parameters are validated against the discovery document;
-    the body is sent as is. Non-GET methods require confirm=true.
+    first. Path and query parameters are validated against the discovery
+    document; the body is sent as is. Non-GET methods require confirm=true.
 
     Args:
         method_id: Dotted id without the service prefix, for example
@@ -98,6 +98,9 @@ def gtm_call_api(
             f'{method_id} has no parameter {", ".join(unknown)}; it takes:'
             f' {", ".join(sorted(spec.parameters))}'
         )
+    for name in kwargs:
+        if spec.parameters[name].get('location') == 'path':
+            kwargs[name] = str(paths.parse(str(kwargs[name])))
     if body is not None:
         if spec.request_schema is None:
             raise ToolError(f'{method_id} takes no request body')
