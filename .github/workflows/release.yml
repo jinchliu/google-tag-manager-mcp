@@ -22,7 +22,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           enable-cache: true
 
       # The tag triggers the release, but pyproject.toml is the version of record;
