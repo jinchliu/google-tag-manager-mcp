@@ -82,6 +82,36 @@ def test_update_gives_up_after_the_second_mismatch(http):
     assert len(http.calls) == 4
 
 
+@pytest.mark.parametrize(
+    ('patch', 'extra'),
+    [
+        ({'firingTriggerId': ['1', '3']}, {'fingerprint': '1'}),
+        ({'firingTriggerId': ['1', '3'], 'fingerprint': '1'}, {}),
+    ],
+)
+def test_update_stops_when_the_entity_changed_since_it_was_read(http, patch, extra):
+    http.queue({'path': TAG_PATH, 'firingTriggerId': ['1', '2'], 'fingerprint': '2'})
+    with pytest.raises(ToolError, match='has the fingerprint 2, not 1'):
+        generic.gtm_update(TAG_PATH, patch, **extra)
+    assert [c['method'] for c in http.calls] == ['GET']
+
+
+def test_update_with_a_fingerprint_does_not_retry_over_a_new_change(http):
+    http.queue({'path': TAG_PATH, 'fingerprint': '1'})
+    http.queue(error(400, 'The provided entity fingerprint is not valid.'), 400)
+    http.queue({'path': TAG_PATH, 'fingerprint': '2'})
+    with pytest.raises(ToolError, match='has the fingerprint 2, not 1'):
+        generic.gtm_update(TAG_PATH, {'name': 'new'}, fingerprint='1')
+    assert [c['method'] for c in http.calls] == ['GET', 'PUT', 'GET']
+
+
+def test_update_with_the_current_fingerprint_writes(http):
+    http.queue({'path': TAG_PATH, 'fingerprint': '1'})
+    http.queue({'path': TAG_PATH, 'name': 'new', 'fingerprint': '2'})
+    updated = generic.gtm_update(TAG_PATH, {'name': 'new'}, fingerprint='1')
+    assert updated['fingerprint'] == '2'
+
+
 def test_update_user_permissions_has_no_fingerprint(http):
     path = 'accounts/1/user_permissions/9'
     http.queue(
@@ -98,9 +128,13 @@ def test_update_versions_sends_only_name_and_description(http):
     http.queue(
         {'path': path, 'name': 'v5', 'fingerprint': '1', 'tag': [{'tagId': '4'}]}
     )
-    http.queue({'path': path, 'name': 'release', 'fingerprint': '2'})
-    generic.gtm_update(path, {'name': 'release', 'description': 'd'})
+    tag = {'tagId': '4', 'name': 'T', 'parameter': [{'key': 'html', 'value': 'x'}]}
+    http.queue({'path': path, 'name': 'release', 'fingerprint': '2', 'tag': [tag]})
+    updated = generic.gtm_update(path, {'name': 'release', 'description': 'd'})
     assert http.last['body'] == {'name': 'release', 'description': 'd'}
+    assert updated['name'] == 'release'
+    assert updated['fingerprint'] == '2'
+    assert updated['tag'] == [{'tagId': '4', 'name': 'T'}]
 
 
 def test_delete_needs_confirmation_then_deletes(http):
@@ -129,6 +163,14 @@ def test_revert(http):
     assert url_parts(http.last) == (f'{API}{TAG_PATH}:revert', {})
     with pytest.raises(ToolError, match='revert is not available for gtag_config'):
         generic.gtm_revert(f'{WORKSPACE}/gtag_config/1', confirm=True)
+
+
+def test_revert_omits_template_data_in_the_echo(http):
+    path = f'{WORKSPACE}/templates/9'
+    http.queue({'template': {'path': path, 'templateData': 'x' * 1000}})
+    reverted = generic.gtm_revert(path, confirm=True)
+    assert reverted['template']['path'] == path
+    assert reverted['template']['templateData'].startswith('(omitted')
 
 
 def test_sync_workspace_reports_conflicts(http):

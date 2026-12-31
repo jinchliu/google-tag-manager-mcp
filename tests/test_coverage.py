@@ -92,7 +92,7 @@ DRIVERS: dict[str, Driver] = {
     'gtm_quick_preview_workspace': lambda r: (
         workspaces.gtm_quick_preview_workspace,
         {'workspace': WORKSPACE},
-        {},
+        {'containerVersion': {}},
     ),
     'gtm_list_folder_entities': lambda r: (
         workspaces.gtm_list_folder_entities,

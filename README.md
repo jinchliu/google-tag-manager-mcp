@@ -139,9 +139,9 @@ The variables for Google credentials are in [Authentication](https://github.com/
 ## 🛡️ Safety
 
 - **Drafts and publishing are separate.** Everything in a workspace, such as tags, triggers and variables, stays a draft until `gtm_publish_version`. To roll back, publish an older version.
-- **Some changes apply at once.** Containers, environments and user permissions have no draft.
+- **Some changes apply at once.** Containers, environments and user permissions have no draft, so the agent is told to ask you first.
 - **Risky actions need a confirmation.** The tools marked with \* run only with `confirm=true`, and the agent is told to ask you first. To rule out changes altogether, set `GTM_MCP_READ_ONLY=1`.
-- **Simultaneous edits are caught.** If someone changes an item while the agent updates it, the server reads the item again and applies the update to the new state.
+- **Edits by others are kept.** An update changes only the fields the agent sends. When a new value builds on what the agent read, such as a longer list of triggers, it can have the update stop if someone changed the item in the meantime.
 - **Your login stays on your computer.** `login` saves it in your home folder, readable by you alone.
 
 ## 🔄 Update

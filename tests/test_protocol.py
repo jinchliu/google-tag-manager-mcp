@@ -2,6 +2,7 @@
 
 import os
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 from mcp.extensions.skills.client import SkillsClientExtension
 
+from conftest import RecordingHttp
 from google_tag_manager_mcp import discovery, package_version
 from google_tag_manager_mcp.registry import REGISTRY, read_only_mode
 from google_tag_manager_mcp.server import (
@@ -25,6 +27,8 @@ pytestmark = pytest.mark.anyio
 
 # Claude Code truncates tool descriptions and server instructions at 2KB each.
 CLAUDE_CODE_TEXT_LIMIT = 2048
+
+WORKSPACE = 'accounts/1/containers/2/workspaces/3'
 
 
 async def test_initialize_reports_identity() -> None:
@@ -112,6 +116,24 @@ async def test_tool_errors_reach_the_client_as_text() -> None:
         assert 'did you mean Tag' in result.content[0].text
 
 
+@pytest.mark.parametrize('max_pages', [0, -1])
+@pytest.mark.parametrize(
+    ('tool', 'arguments'),
+    [
+        ('gtm_list', {'resource': 'accounts'}),
+        ('gtm_list_folder_entities', {'folder': f'{WORKSPACE}/folders/6'}),
+    ],
+)
+async def test_a_list_of_no_pages_is_an_error(
+    http: RecordingHttp, tool: str, arguments: dict[str, str], max_pages: int
+) -> None:
+    async with Client(server) as client:
+        result = await client.call_tool(tool, {**arguments, 'max_pages': max_pages})
+    assert result.is_error is True
+    assert 'greater than or equal to 1' in result.content[0].text
+    assert http.calls == []
+
+
 async def test_the_skill_is_served_and_names_real_tools() -> None:
     async with Client(server, extensions=[SkillsClientExtension()]) as client:
         skills = client.extension(SkillsClientExtension)
@@ -157,6 +179,31 @@ def test_read_only_mode_is_off_by_default_and_when_told_so(
     if value is not None:
         monkeypatch.setenv('GTM_MCP_READ_ONLY', value)
     assert read_only_mode() is False
+
+
+@pytest.mark.parametrize(
+    ('value', 'level'),
+    [('debug', 'DEBUG'), ('ERROR', 'ERROR'), ('', 'INFO'), ('verbose', 'INFO')],
+)
+def test_the_log_level_variable_sets_the_level(value: str, level: str) -> None:
+    # A new process, because pytest has set up logging in this one.
+    code = """
+import logging
+from google_tag_manager_mcp import server
+server.server.run = lambda transport: None
+server.run_server()
+log = logging.getLogger('google_tag_manager_mcp.client')
+print(logging.getLevelName(log.getEffectiveLevel()))
+"""
+    done = subprocess.run(
+        [sys.executable, '-c', code],
+        env={**os.environ, 'GTM_MCP_LOG_LEVEL': value},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.strip() == level
+    assert ('is not a log level' in done.stderr) is (value == 'verbose')
 
 
 async def test_raw_api_tool_is_opt_in() -> None:

@@ -97,11 +97,13 @@ def _default_credentials() -> tuple[Credentials, str | None]:
         patcher.stop()
 
 
+def uses_variable() -> bool:
+    """True when ``GOOGLE_APPLICATION_CREDENTIALS`` names the credentials to use."""
+    return bool(os.environ.get('GOOGLE_APPLICATION_CREDENTIALS'))
+
+
 def _uses_login_file() -> bool:
-    return (
-        not os.environ.get('GOOGLE_APPLICATION_CREDENTIALS')
-        and CREDENTIALS_FILE.exists()
-    )
+    return not uses_variable() and CREDENTIALS_FILE.exists()
 
 
 def _login_credentials() -> Credentials:
@@ -131,8 +133,18 @@ def credentials() -> Credentials:
                 return _credentials
             try:
                 _credentials, _ = _default_credentials()
-            except google.auth.exceptions.DefaultCredentialsError as error:
-                raise ToolError(f'No Google credentials found. {SETUP_HINT}') from error
+            except (google.auth.exceptions.DefaultCredentialsError, OSError) as error:
+                if uses_variable():
+                    raise ToolError(
+                        'GOOGLE_APPLICATION_CREDENTIALS is set, but the file it names'
+                        f' cannot be used: {error}\nCorrect the path, or unset the'
+                        f' variable to use the login of `{LOGIN_COMMAND}`. Then restart'
+                        ' the MCP client.'
+                    ) from error
+                raise ToolError(
+                    f'No Google credentials found. {SETUP_HINT}\n'
+                    f'What google-auth reported: {error}'
+                ) from error
         return _credentials
 
 
@@ -143,12 +155,22 @@ def forget() -> None:
         _credentials = None
 
 
-def renew_command(*, every_scope: bool = False) -> str:
-    """Returns the command that renews the credentials now in use.
+def renew_hint(*, every_scope: bool = False) -> str:
+    """Says how to renew the credentials now in use.
 
     Without ``every_scope``, a saved login keeps the scopes it has, so that renewing
     it does not undo a choice such as read-only access.
     """
-    if not _uses_login_file():
-        return GCLOUD_LOGIN_COMMAND
-    return f'{LOGIN_COMMAND} --scopes {EVERY_SCOPE}' if every_scope else LOGIN_COMMAND
+    scopes = ' with all scopes' if every_scope else ''
+    if uses_variable():
+        # The file can be a service account key, which no login renews.
+        return (
+            'GOOGLE_APPLICATION_CREDENTIALS selects the credentials: renew or replace'
+            f' the file it names{scopes}, then retry.'
+        )
+    command = GCLOUD_LOGIN_COMMAND
+    if _uses_login_file():
+        command = LOGIN_COMMAND
+        if every_scope:
+            command += f' --scopes {EVERY_SCOPE}'
+    return f'Log in again{scopes}, then retry:\n  {command}'

@@ -45,6 +45,7 @@ def test_missing_credentials_give_the_setup_steps(monkeypatch):
     assert auth.PERSONAL_MODE_URL in str(info.value)
     assert auth.ENABLE_API_URL in str(info.value)
     assert auth.LOGIN_COMMAND in str(info.value)
+    assert 'google-auth reported: none' in str(info.value)
 
 
 def test_credentials_are_loaded_once_until_forgotten(adc):
@@ -65,9 +66,9 @@ def test_a_saved_login_wins_over_gcloud(adc, login_file, monkeypatch):
     assert credentials.quota_project_id is None
     assert credentials.expired
     assert adc == []
-    assert auth.renew_command() == auth.LOGIN_COMMAND
-    every_scope = auth.renew_command(every_scope=True)
-    assert every_scope == f'{auth.LOGIN_COMMAND} --scopes all'
+    assert auth.renew_hint().endswith(f'\n  {auth.LOGIN_COMMAND}')
+    every_scope = auth.renew_hint(every_scope=True)
+    assert every_scope.endswith(f'\n  {auth.LOGIN_COMMAND} --scopes all')
 
 
 def test_the_standard_variable_wins_over_a_saved_login(adc, login_file, monkeypatch):
@@ -75,7 +76,36 @@ def test_the_standard_variable_wins_over_a_saved_login(adc, login_file, monkeypa
     save(login_file, json.dumps(SAVED))
     auth.credentials()
     assert adc == [list(auth.SCOPES)]
-    assert auth.renew_command() == auth.GCLOUD_LOGIN_COMMAND
+    # The file can be a service account key, which no login renews.
+    for hint in (auth.renew_hint(), auth.renew_hint(every_scope=True)):
+        assert 'replace the file it names' in hint
+        assert 'login' not in hint
+
+
+def test_without_a_saved_login_gcloud_renews():
+    assert auth.renew_hint().endswith(auth.GCLOUD_LOGIN_COMMAND)
+
+
+@pytest.mark.parametrize('content', [None, '', 'not json', '{}'])
+def test_a_bad_file_in_the_variable_is_named(
+    login_file, monkeypatch, tmp_path, content
+):
+    key = tmp_path / 'key.json'
+    if content is not None:
+        key.write_text(content)
+    monkeypatch.setenv('GOOGLE_APPLICATION_CREDENTIALS', str(key))
+    save(login_file, json.dumps(SAVED))
+    with pytest.raises(ToolError, match='unset the variable') as info:
+        auth.credentials()
+    assert str(key) in str(info.value)
+    # Following the setup steps would change nothing while the variable is set.
+    assert auth.PERSONAL_MODE_URL not in str(info.value)
+
+
+def test_a_folder_in_the_variable_is_named(monkeypatch, tmp_path):
+    monkeypatch.setenv('GOOGLE_APPLICATION_CREDENTIALS', str(tmp_path))
+    with pytest.raises(ToolError, match='unset the variable'):
+        auth.credentials()
 
 
 @pytest.mark.parametrize('content', ['', '{}', 'not json'])

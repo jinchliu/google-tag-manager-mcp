@@ -72,7 +72,7 @@ def gtm_list(
     include_deleted: bool = False,
     include_google_tags: bool = False,
     page_token: str | None = None,
-    max_pages: int = 20,
+    max_pages: projection.MaxPages = 20,
 ) -> CallToolResult:
     """Lists resources of one kind under a parent path.
 
@@ -204,14 +204,6 @@ CreateResource = Literal[
 _VERSION_PATCHABLE = ('name', 'description')
 
 
-def _without_template_data(entity: dict[str, Any]) -> dict[str, Any]:
-    """Drops templateData (often tens of KB) from an echoed CustomTemplate."""
-    if 'templateData' in entity:
-        entity = {k: v for k, v in entity.items() if k != 'templateData'}
-        entity['templateData'] = '(omitted; use gtm_get to read it)'
-    return entity
-
-
 @tool(tier=Tier.WRITE, methods=_method_ids('create'))
 def gtm_create(
     resource: CreateResource, parent: str, body: dict[str, Any]
@@ -228,8 +220,11 @@ def gtm_create(
     CustomTemplate, Container, Workspace, Environment, UserPermission) for the
     fields and example bodies. Workspace entities take .../workspaces/{id} as
     parent, containers and user_permissions take accounts/{id}, environments
-    and workspaces take accounts/{id}/containers/{id}. Changes stay in the
-    workspace draft until a version is created and published.
+    and workspaces take accounts/{id}/containers/{id}.
+
+    Workspace entities stay a draft until a version is published. Containers,
+    environments and user_permissions have no draft and take effect at once;
+    a user permission gives someone access. Ask the user before creating one.
 
     Args:
         resource: The collection to create in.
@@ -245,33 +240,51 @@ def gtm_create(
     created = client.execute(
         client.request(spec.id, parent=str(location), body=body), mutating=True
     )
-    return _without_template_data(created)
+    return projection.without_template_data(created)
 
 
 @tool(tier=Tier.WRITE, methods=_method_ids('update'))
-def gtm_update(path: str, patch: dict[str, Any]) -> dict[str, Any]:
+def gtm_update(
+    path: str, patch: dict[str, Any], fingerprint: str | None = None
+) -> dict[str, Any]:
     """Updates one resource by merging a patch into its current state.
 
     Reads the entity, applies a shallow merge patch (a top-level key replaces
     the current value, null deletes it, lists are replaced whole, nested
-    objects are not merged) and writes it back with the current fingerprint,
-    retrying once if the entity changed in between. Send only the keys that
+    objects are not merged) and writes it back. Send only the keys that
     change. For versions only name and description are updatable.
+
+    When a value in the patch builds on what you read, such as a trigger list
+    with one more id, pass the fingerprint that came with it. The update then
+    stops if someone changed the entity since, instead of undoing their change.
+
+    Containers, environments and user_permissions have no draft, so changes to
+    them take effect at once: ask the user first.
 
     Args:
         path: Full path of the entity to update.
         patch: The keys to change, in the API's camelCase JSON.
+        fingerprint: The entity's fingerprint from gtm_get.
 
     Returns:
-        The updated entity (templateData omitted for templates).
+        The updated entity (templateData omitted for templates, entity lists
+        reduced to slim rows for versions).
     """
     parsed = paths.parse(path)
     spec = _require_verb(parsed, 'update')
     get_spec = _require_verb(parsed, 'get')
+    # A patch made from a whole entity has its fingerprint too.
+    expected = fingerprint or patch.get('fingerprint')
     for attempt in range(2):
         current = client.execute(
             client.request(get_spec.id, path=str(parsed)), mutating=False
         )
+        if expected and current.get('fingerprint') != expected:
+            raise ToolError(
+                f'Nothing was updated: {parsed!s} has the fingerprint'
+                f' {current.get("fingerprint")}, not {expected}, so it changed after'
+                ' you read it. Read it again with gtm_get and redo the patch.'
+            )
         base = (
             {k: current[k] for k in _VERSION_PATCHABLE if k in current}
             if parsed.collection == 'versions'
@@ -289,7 +302,9 @@ def gtm_update(path: str, patch: dict[str, Any]) -> dict[str, Any]:
             if attempt == 0 and 'fingerprint mismatch' in str(error):
                 continue
             raise
-        return _without_template_data(updated)
+        if parsed.collection == 'versions':
+            return projection.slim_version(updated)
+        return projection.without_template_data(updated)
     raise AssertionError('unreachable')
 
 
@@ -335,4 +350,7 @@ def gtm_revert(path: str, confirm: bool = False) -> dict[str, Any]:
     spec = _require_verb(parsed, 'revert')
     require_confirm(confirm, f'Reverting {parsed!s}')
     response = client.execute(client.request(spec.id, path=str(parsed)), mutating=True)
+    if 'template' in response:
+        template = projection.without_template_data(response['template'])
+        response = {**response, 'template': template}
     return {'reverted': str(parsed), **response}

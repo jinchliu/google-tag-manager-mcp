@@ -47,6 +47,9 @@ def gtm_quick_preview_workspace(
 ) -> CallToolResult:
     """Compiles the workspace without creating a version, to catch errors early.
 
+    It finds broken code, but neither unknown variables nor conflicts with the
+    latest version; gtm_create_version and gtm_sync_workspace report conflicts.
+
     Args:
         workspace: Path of the form accounts/{id}/containers/{id}/workspaces/{id}.
         response_format: markdown or json summarise the compiled version;
@@ -62,6 +65,12 @@ def gtm_quick_preview_workspace(
         ),
         mutating=False,
     )
+    # Without a version nothing was compiled, and no error would look like a pass.
+    if 'containerVersion' not in full:
+        raise ToolError(
+            f'{location!s} was not compiled. The API answered {json.dumps(full)}. Run'
+            ' gtm_sync_workspace to bring it up to date, then try again.'
+        )
     flags = {
         'compilerError': full.get('compilerError', False),
         'syncStatus': full.get('syncStatus'),
@@ -77,7 +86,7 @@ def gtm_list_folder_entities(
     folder: str,
     response_format: render.ResponseFormat = 'markdown',
     page_token: str | None = None,
-    max_pages: int = 20,
+    max_pages: projection.MaxPages = 20,
 ) -> CallToolResult:
     """Lists the tags, triggers and variables inside one folder.
 
@@ -409,10 +418,7 @@ def gtm_import_template_from_gallery(
         ),
         mutating=True,
     )
-    if 'templateData' in template:
-        template = {k: v for k, v in template.items() if k != 'templateData'}
-        template['templateData'] = '(omitted; use gtm_get to read it)'
-    return template
+    return projection.without_template_data(template)
 
 
 @tool(

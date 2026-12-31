@@ -6,6 +6,7 @@ tells the model what to do next. A direct ``request.execute()`` anywhere else
 is a bug.
 """
 
+import contextlib
 import http.client
 import json
 import logging
@@ -17,6 +18,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
+import anyio.from_thread
 import google.auth.exceptions
 import google_auth_httplib2
 import httplib2
@@ -196,6 +198,7 @@ def execute(http_request: Any, *, mutating: bool) -> dict[str, Any]:
     with _call_lock:
         for attempt in range(MAX_RETRIES + 1):
             pacer.wait()
+            _stop_if_cancelled()
             try:
                 response = http_request.execute(http=transport, num_retries=0)
             except google.auth.exceptions.RefreshError as error:
@@ -250,6 +253,17 @@ def execute(http_request: Any, *, mutating: bool) -> dict[str, Any]:
     raise AssertionError('unreachable')
 
 
+def _stop_if_cancelled() -> None:
+    """Ends a call that the client gave up on, before its request is sent.
+
+    A call can wait for the quota longer than the client waits for the call. The
+    client then cancels it, but the SDK cannot stop the thread that a tool runs in.
+    """
+    # Without the SDK, as in the test call of the login command, it raises this.
+    with contextlib.suppress(RuntimeError):
+        anyio.from_thread.check_cancelled()
+
+
 def _refresh_failure(error: google.auth.exceptions.RefreshError) -> str:
     """Explains why Google issued no access token, and what helps."""
     # str(error) would add the parsed response to the message.
@@ -265,14 +279,14 @@ def _refresh_failure(error: google.auth.exceptions.RefreshError) -> str:
         )
     _forget_credentials()
     # google-auth puts the OAuth error code first.
-    if reason.partition(':')[0] in UNUSABLE_CLIENT:
+    if reason.partition(':')[0] in UNUSABLE_CLIENT and not auth.uses_variable():
         return (
             f'The OAuth client of this login no longer works: {reason}. Logging in'
             f' again needs a new one. {auth.SETUP_HINT}'
         )
     return (
         f'Google credentials could not be refreshed: {reason}. They may have expired'
-        f' or been revoked. Log in again, then retry:\n  {auth.renew_command()}'
+        f' or been revoked. {auth.renew_hint()}'
     )
 
 
@@ -384,8 +398,7 @@ def _message(
         _forget_credentials()
         return (
             f'The credentials lack a scope this call needs (one of: {needed}).'
-            ' Log in again with all scopes, then retry:\n'
-            f'  {auth.renew_command(every_scope=True)}'
+            f' {auth.renew_hint(every_scope=True)}'
         )
     if 'accessNotConfigured' in reasons or 'SERVICE_DISABLED' in reasons:
         return (

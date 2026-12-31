@@ -86,6 +86,12 @@ def test_quick_preview_lifts_flags(http):
     assert http.last['uri'].endswith('/workspaces/3:quick_preview?alt=json')
 
 
+def test_quick_preview_without_a_version_is_an_error(http):
+    http.queue({'syncStatus': {'syncError': True}})
+    with pytest.raises(ToolError, match='was not compiled.*syncError'):
+        workspaces.gtm_quick_preview_workspace(WORKSPACE)
+
+
 def test_folder_entities_paginate_and_group(http):
     folder = f'{WORKSPACE}/folders/6'
     http.queue({'tag': [TAG], 'nextPageToken': 'n'})

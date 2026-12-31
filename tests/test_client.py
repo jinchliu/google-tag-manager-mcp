@@ -1,3 +1,6 @@
+import anyio
+import anyio.from_thread
+import anyio.to_thread
 import google.auth.exceptions
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
@@ -239,6 +242,16 @@ def test_a_deleted_client_asks_for_a_new_one(http, clock, login_file):
     assert f'{auth.LOGIN_COMMAND} PATH_TO_THAT_JSON' in str(info.value)
 
 
+def test_a_deleted_client_in_the_variable_points_at_its_file(
+    http, clock, login_file, monkeypatch
+):
+    monkeypatch.setenv('GOOGLE_APPLICATION_CREDENTIALS', '/key.json')
+    error = 'deleted_client: The OAuth client was deleted.'
+    http.queue(google.auth.exceptions.RefreshError(error, {}))
+    with pytest.raises(ToolError, match='deleted.*replace the file it names'):
+        client.execute(list_request(), mutating=False)
+
+
 @pytest.mark.parametrize(
     ('error', 'text'),
     [
@@ -281,6 +294,27 @@ def test_network_error_is_reported(http, clock):
     http.queue(OSError('boom'))
     with pytest.raises(ToolError, match='may have been made'):
         client.execute(list_request(), mutating=True)
+
+
+@pytest.mark.anyio
+async def test_a_call_cancelled_while_it_waits_is_not_sent(http, clock, monkeypatch):
+    monkeypatch.setattr(client, 'pacer', client.Pacer(capacity=1))
+    http.queue({})
+    client.execute(delete_request(), mutating=True)
+    with anyio.CancelScope() as scope:
+
+        def give_up(seconds):
+            clock.sleep(seconds)
+            anyio.from_thread.run_sync(scope.cancel)
+
+        monkeypatch.setattr(client, 'sleep', give_up)
+        # The SDK runs a tool in a thread like this one.
+        await anyio.to_thread.run_sync(
+            lambda: client.execute(delete_request(), mutating=True)
+        )
+    assert scope.cancelled_caught
+    assert clock.sleeps == [100.0]
+    assert len(http.calls) == 1
 
 
 def test_pacer_waits_when_the_window_is_full(clock):

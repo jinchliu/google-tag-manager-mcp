@@ -70,6 +70,9 @@ Take the first option that works:
 - Build only what the request needs. Mention anything else worth fixing and leave
   it as it is.
 - Share one trigger between tags on the same event.
+- When a new value builds on what you read, such as a trigger list with one more
+  id, pass the `fingerprint` from `gtm_get` to `gtm_update`. It then stops if
+  someone else changed the entity in the meantime.
 - Follow the container's naming and folders.
 - Give a new tag the same `consentSettings` and blocking triggers as the
   container's tags of the same kind. Without them it could fire for visitors who
@@ -81,7 +84,8 @@ Take the first option that works:
    task's changes should be new. A version takes everything in the workspace, so
    point out the other changes before creating one.
 2. Run `gtm_quick_preview_workspace`, which compiles the workspace and reports
-   `compilerError`. Whether a tag fires shows only in Preview mode in the GTM
+   `compilerError`. It accepts references to variables that do not exist, so check
+   the names yourself. Whether a tag fires shows only in Preview mode in the GTM
    interface, so ask the user to check there.
 3. Create or publish a version only when the user asks for it, and say what will go
    live before passing `confirm=true`.

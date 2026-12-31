@@ -7,7 +7,12 @@ used by updates and the pagination loop used by lists.
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import Field
+
+# With 0, a list tool would report an empty container without asking the API.
+MaxPages = Annotated[int, Field(ge=1)]
 
 # Slim fields per collection; the same lists drive the Markdown columns.
 # Dotted names reach into nested objects.
@@ -120,6 +125,14 @@ def slim(entity: dict[str, Any], collection: str) -> dict[str, Any]:
             for access in kept['containerAccess']
         ]
     return kept
+
+
+def without_template_data(entity: dict[str, Any]) -> dict[str, Any]:
+    """Drops templateData (often tens of KB) from an echoed CustomTemplate."""
+    if 'templateData' in entity:
+        entity = {k: v for k, v in entity.items() if k != 'templateData'}
+        entity['templateData'] = '(omitted; use gtm_get to read it)'
+    return entity
 
 
 def slim_version(version: dict[str, Any]) -> dict[str, Any]:
