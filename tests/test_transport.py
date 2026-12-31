@@ -16,6 +16,7 @@ OK = 'answer and keep the connection'
 UNAUTHORIZED = 'answer 401 and keep the connection'
 STALE = 'answer, then close without announcing it'
 DROP = 'close without an answer'
+CUT = 'close in the middle of the answer'
 
 WORKSPACE = 'accounts/1/containers/2/workspaces/3'
 READ = f'GET /tagmanager/v2/{WORKSPACE}/tags'
@@ -33,13 +34,13 @@ class Handler(BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers.get('content-length', 0)))
         self.server.seen.append(f'{self.command} {urlsplit(self.path).path}')
         step = self.server.script.pop(0)
-        self.close_connection = step in {STALE, DROP}
+        self.close_connection = step in {STALE, DROP, CUT}
         if step == DROP:
             return
         self.send_response(401 if step == UNAUTHORIZED else 200)
         self.send_header('Content-Length', '2')
         self.end_headers()
-        self.wfile.write(b'{}')
+        self.wfile.write(b'{' if step == CUT else b'{}')
 
     do_GET = do_POST = answer
 
@@ -82,9 +83,10 @@ def write():
     return client.execute(request, mutating=True)
 
 
+@pytest.mark.parametrize('failure', [DROP, CUT])
 @pytest.mark.parametrize('before', [[], [OK]])
-def test_a_write_without_an_answer_is_sent_once(server, before):
-    server.script = [*before, DROP, OK]
+def test_a_write_without_a_full_answer_is_sent_once(server, before, failure):
+    server.script = [*before, failure, OK]
     for _ in before:
         read()
     with pytest.raises(ToolError, match='may have been made'):
@@ -97,6 +99,13 @@ def test_a_write_does_not_use_a_stale_connection(server):
     read()
     assert write() == {}
     assert server.seen == [READ, WRITE]
+
+
+def test_a_read_that_is_cut_off_is_reported_and_the_next_one_works(server):
+    server.script = [CUT, OK]
+    with pytest.raises(ToolError, match='Network error.*IncompleteRead'):
+        read()
+    assert read() == {}
 
 
 def test_a_read_is_sent_again_even_after_a_write(server):

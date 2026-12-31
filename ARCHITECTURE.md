@@ -40,8 +40,8 @@ server.json          # the entry in the MCP Registry, published by release.yml
 1. **Validate.** `paths.py` parses the API path and checks its nesting and its ids. The discovery client puts a path into the URL as it is, so an id with `:` or `?` could turn the call into another method, such as `publish`. A destructive tool stops here unless it got `confirm=true`.
 2. **Build the request.** `client.request()` uses the discovery client, which rejects unknown parameters and enum values before anything is sent.
 3. **Queue and pace.** `client.execute()` holds one lock for the whole process, so requests run one at a time. A sliding window allows 20 requests per 100 seconds by default. The API allows 25 per project, and the rest is left for other clients on the same project.
-4. **Retry what is safe.** Rate-limit rejections are retried up to five times. Server errors (5xx) are retried for reads only: the API has no idempotency key, so a retried write could happen twice. For the same reason a write gets a connection of its own: when a connection closes without an answer, httplib2 sends the request again, whatever its method. The error then tells the model to read the target before it repeats the call.
-5. **Translate errors.** A failure becomes a `ToolError` that says what to do next, such as log in with a missing scope, enable the API or check the path. The SDK hides the message of any other exception from the model (verified on mcp 2.4.1).
+4. **Retry what is safe.** Rate-limit rejections are retried up to five times. Server errors (5xx) are retried for reads only: the API has no idempotency key, so a retried write could happen twice. For the same reason a write gets a connection of its own: when a connection closes without an answer, httplib2 sends the request again, whatever its method.
+5. **Translate errors.** A failure becomes a `ToolError` that says what to do next, such as log in with a missing scope, enable the API or check the path. The SDK hides the message of any other exception from the model (verified on mcp 2.4.1). A success status without a JSON object is a failure too, because a proxy may have sent it and an empty result would mislead. When a write failed without showing whether it ran, the error tells the model to read the target before it repeats the call.
 6. **Shape the result.** `projection.py` keeps the fields needed to choose and reference an entity, and `render.py` turns them into a Markdown table or JSON.
 
 ## Design decisions
@@ -116,7 +116,7 @@ Signing in again does not silently undo the last login:
 - Without a client file, `login` asks for the saved scopes. Asking for all of them would turn a read-only login into a full one when it expires and the user runs the command from the error. Only the error for a missing scope names `--scopes all`.
 - When another client replaces the saved one, `login` first copies the old client and its scopes to `client-<id>.json` next to it, in the format of Google's JSON. Google offers that JSON only once. The copy has no refresh token, because the token would stay valid in a file nobody looks at.
 
-Only `login` opens a browser. An MCP client may run it unattended or time out while someone signs in, so in the server an expired login becomes an error that names the command to run. After such an error the server drops its credentials and reads them again on the next call, so it needs no restart.
+Only `login` opens a browser. An MCP client may run it unattended or time out while someone signs in, so in the server an expired login becomes an error that names the command to run. After such an error the server drops its credentials and reads them again on the next call, so it needs no restart. When the token request fails for a passing reason, such as no network or a server error at Google, the server keeps them and says that no new login is needed.
 
 ### A skill next to the tools
 
