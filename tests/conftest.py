@@ -51,6 +51,9 @@ class RecordingHttp:
         response = httplib2.Response({'status': status, 'reason': 'fake', **extra})
         return response, json.dumps(payload).encode()
 
+    def close(self) -> None:
+        """Matches httplib2.Http; there is no connection to close."""
+
     @property
     def last(self) -> dict[str, Any]:
         return self.calls[-1]

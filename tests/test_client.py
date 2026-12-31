@@ -198,8 +198,13 @@ def test_refresh_error_asks_for_a_new_login(http, clock, login_file, monkeypatch
 
 def test_network_error_is_reported(http, clock):
     http.queue(OSError('boom'))
-    with pytest.raises(ToolError, match='Network error'):
+    with pytest.raises(ToolError, match='Network error') as info:
         client.execute(list_request(), mutating=False)
+    assert 'may have been made' not in str(info.value)
+
+    http.queue(OSError('boom'))
+    with pytest.raises(ToolError, match='may have been made'):
+        client.execute(list_request(), mutating=True)
 
 
 def test_pacer_waits_when_the_window_is_full(clock):
