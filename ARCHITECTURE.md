@@ -36,7 +36,7 @@ server.json          # the entry in the MCP Registry, published by release.yml
 
 ## What happens on a tool call
 
-1. **Validate.** `paths.py` parses the API path and checks its nesting. A destructive tool stops here unless it got `confirm=true`.
+1. **Validate.** `paths.py` parses the API path and checks its nesting and its ids. The discovery client puts a path into the URL as it is, so an id with `:` or `?` could turn the call into another method, such as `publish`. A destructive tool stops here unless it got `confirm=true`.
 2. **Build the request.** `client.request()` uses the discovery client, which rejects unknown parameters and enum values before anything is sent.
 3. **Queue and pace.** `client.execute()` holds one lock for the whole process, so requests run one at a time. A sliding window allows 20 requests per 100 seconds by default. The API allows 25 per project, and the rest is left for other clients on the same project.
 4. **Retry what is safe.** Rate-limit rejections are retried up to five times. Server errors (5xx) are retried for reads only: the API has no idempotency key, so a retried write could happen twice.

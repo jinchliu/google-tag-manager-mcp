@@ -46,3 +46,13 @@ def test_arguments_are_validated_against_discovery(http):
             'accounts.containers.workspaces.tags.list', {'parent': WORKSPACE}, {'x': 1}
         )
     assert http.calls == []
+
+
+def test_a_path_cannot_name_another_method(http):
+    with pytest.raises(ToolError, match='is not an id'):
+        meta.gtm_call_api(
+            'accounts.containers.versions.undelete',
+            {'path': 'accounts/1/containers/2/versions/5:publish?quotaUser='},
+            confirm=True,
+        )
+    assert http.calls == []

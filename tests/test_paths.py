@@ -37,6 +37,25 @@ def test_rejects_unknown_collection():
         paths.parse('accounts/1/things/2')
 
 
+@pytest.mark.parametrize(
+    'version',
+    ['5:publish', '5:publish?x=', '5?x=1', '5#x', '5%3Apublish', '..', '5 6', '5\n6'],
+)
+def test_rejects_an_id_that_would_change_the_url(version):
+    with pytest.raises(ToolError, match='is not an id'):
+        paths.parse(f'accounts/1/containers/2/versions/{version}')
+
+
+def test_rejects_a_bad_id_in_the_middle():
+    with pytest.raises(ToolError, match="'1:x' is not an id"):
+        paths.parse('accounts/1:x/containers/2')
+
+
+def test_accepts_ids_that_are_not_numbers():
+    path = 'accounts/1/containers/2/destinations/AW-1_b'
+    assert str(paths.parse(path)) == path
+
+
 def test_rejects_empty_path():
     with pytest.raises(ToolError, match='Empty path'):
         paths.parse('  ')

@@ -6,11 +6,16 @@ The nesting rules come from the discovery document rather than a hand-written
 table, so a path is valid here exactly when the API would accept it.
 """
 
+import re
 from dataclasses import dataclass
 
 from mcp.server.mcpserver.exceptions import ToolError
 
 from google_tag_manager_mcp import discovery
+
+# The discovery client puts a path into the URL as it is. With ``:`` or ``?`` in
+# an id, ``versions/5:publish?x=`` would turn a call to one method into another.
+_ID = re.compile(r'[A-Za-z0-9_-]+')
 
 
 @dataclass(frozen=True)
@@ -77,6 +82,11 @@ def parse(path: str) -> ResourcePath:
                 f' {shape(collection)}'
             )
         resource_id = parts[index + 1] if index + 1 < len(parts) else None
+        if resource_id is not None and not _ID.fullmatch(resource_id):
+            raise ToolError(
+                f'Invalid path {path!r}: {resource_id!r} is not an id. Ids have only'
+                ' letters, digits, "-" and "_"; take the path from gtm_list output.'
+            )
         segments.append((collection, resource_id))
     return ResourcePath(tuple(segments))
 
