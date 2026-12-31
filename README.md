@@ -1,5 +1,8 @@
    # Google Tag Manager MCP
 
+[![PyPI](https://img.shields.io/pypi/v/google-tag-manager-mcp)](https://pypi.org/project/google-tag-manager-mcp/)
+[![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.jinchliu%252Fgoogle-tag-manager-mcp%2Fversions%2Flatest&query=%24.server.version&prefix=v&label=MCP%20Registry&color=blue)](https://registry.modelcontextprotocol.io/?q=io.github.jinchliu/google-tag-manager-mcp)
+
 🚀🚀🚀 Empower your AI agent with the whole [Google Tag Manager](https://marketingplatform.google.com/about/tag-manager/) workflow: audit, edit, review, publish.
 
 This [MCP](https://modelcontextprotocol.io/) server runs on your computer, connects your AI app to Tag Manager with your own Google account, and covers the full Tag Manager API.
@@ -157,3 +160,6 @@ Restart your MCP client afterwards. Existing gcloud credentials keep working; sw
 ## License
 
 MIT, see [LICENSE](https://github.com/jinchliu/google-tag-manager-mcp/blob/main/LICENSE).
+
+<!-- The MCP Registry reads this line on PyPI to verify who owns the package. -->
+<!-- mcp-name: io.github.jinchliu/google-tag-manager-mcp -->

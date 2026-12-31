@@ -31,6 +31,7 @@ tests/
 └── e2e/             # smoke test against the real API
 docs/
 └── authentication.md # how signing in works, scopes, service accounts, gcloud
+server.json          # the entry in the MCP Registry, published by release.yml
 ```
 
 ## What happens on a tool call

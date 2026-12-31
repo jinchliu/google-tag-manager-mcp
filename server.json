@@ -1,0 +1,29 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.jinchliu/google-tag-manager-mcp",
+  "title": "Google Tag Manager MCP",
+  "description": "A stdio MCP server for Google Tag Manager with full API coverage.",
+  "repository": {
+    "url": "https://github.com/jinchliu/google-tag-manager-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/jinchliu/google-tag-manager-mcp#readme",
+  "version": "0.3.2",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "google-tag-manager-mcp",
+      "version": "0.3.2",
+      "runtimeHint": "uvx",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "GTM_MCP_READ_ONLY",
+          "description": "Set to true to offer only the tools that read.",
+          "format": "boolean",
+          "default": "false"
+        }
+      ]
+    }
+  ]
+}

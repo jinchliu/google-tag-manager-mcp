@@ -17,13 +17,18 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version that requires-python allows, and the one in .python-version.
+        python-version: ['3.14', '3.15']
     steps:
       - uses: actions/checkout@v7
 
-      # uv reads .python-version; python-version here keeps the pin visible in the log.
+      # This sets UV_PYTHON, which takes precedence over .python-version.
       - uses: astral-sh/setup-uv@v7
         with:
-          python-version: '3.14'
+          python-version: ${{ matrix.python-version }}
           enable-cache: true
 
       # --locked fails the run when uv.lock is out of step with pyproject.toml.

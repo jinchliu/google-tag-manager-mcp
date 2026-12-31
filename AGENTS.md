@@ -40,6 +40,7 @@ GTM_MCP_E2E_CONTAINER=accounts/A/containers/C uv run pytest -m e2e tests/e2e
 - Write comments and docs in English.
 - `README.md` is for a wide audience: keep it to benefits and steps, for any MCP client. Technical detail goes in `docs/` or `ARCHITECTURE.md`. It is also the PyPI page, so its links are absolute.
 - List a new tool in the table in `README.md`, with a `*` if it is destructive.
+- A release needs one version in `pyproject.toml`, `uv.lock` and `server.json` (twice there). Pushing the `v*` tag publishes to PyPI, then to the MCP Registry.
 
 ## Gotchas
 
