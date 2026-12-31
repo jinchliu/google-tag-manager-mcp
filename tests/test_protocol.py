@@ -11,7 +11,7 @@ from mcp import Client, StdioServerParameters
 from mcp.extensions.skills.client import SkillsClientExtension
 
 from google_tag_manager_mcp import discovery, package_version
-from google_tag_manager_mcp.registry import REGISTRY
+from google_tag_manager_mcp.registry import REGISTRY, read_only_mode
 from google_tag_manager_mcp.server import (
     INSTRUCTIONS,
     SERVER_DESCRIPTION,
@@ -139,6 +139,24 @@ async def test_read_only_mode_registers_only_read_tools() -> None:
     assert len(names) == 10
     assert 'gtm_delete' not in names
     assert 'gtm_list' in names
+
+
+@pytest.mark.parametrize('value', ['1', 'true', 'YES', 'on', 'Y', ' 1', 'enabled'])
+def test_any_value_that_is_not_off_turns_read_only_mode_on(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv('GTM_MCP_READ_ONLY', value)
+    assert read_only_mode() is True
+
+
+@pytest.mark.parametrize('value', [None, '', ' ', '0', 'false', 'False', 'no', 'off '])
+def test_read_only_mode_is_off_by_default_and_when_told_so(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    monkeypatch.delenv('GTM_MCP_READ_ONLY', raising=False)
+    if value is not None:
+        monkeypatch.setenv('GTM_MCP_READ_ONLY', value)
+    assert read_only_mode() is False
 
 
 async def test_raw_api_tool_is_opt_in() -> None:

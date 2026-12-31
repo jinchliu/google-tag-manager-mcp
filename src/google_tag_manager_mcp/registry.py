@@ -44,10 +44,14 @@ class ToolEntry:
 
 REGISTRY: list[ToolEntry] = []
 
+# Any other value turns read-only mode on: a typo must not allow writes.
+READ_ONLY_OFF = frozenset({'', '0', 'false', 'no', 'off'})
+
 
 def read_only_mode() -> bool:
-    """True when ``GTM_MCP_READ_ONLY`` asks for read tools only."""
-    return os.environ.get('GTM_MCP_READ_ONLY', '').lower() in {'1', 'true', 'yes'}
+    """True unless ``GTM_MCP_READ_ONLY`` is unset or clearly off."""
+    value = os.environ.get('GTM_MCP_READ_ONLY', '')
+    return value.strip().lower() not in READ_ONLY_OFF
 
 
 def tool(

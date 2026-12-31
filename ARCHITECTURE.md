@@ -68,7 +68,7 @@ Every tool takes the `path` string from an earlier result, for example `accounts
 | Write | 9 | no |
 | Destructive | 11 | required |
 
-The tier sets the MCP annotations that clients can use for approval prompts, and `GTM_MCP_READ_ONLY=1` registers the read tier only.
+The tier sets the MCP annotations that clients can use for approval prompts, and `GTM_MCP_READ_ONLY=1` registers the read tier only. So does any other value except `0`, `false`, `no`, `off` and an empty one, because a typo must not allow writes.
 
 `confirm=true` makes the model stop and ask. It is not a security boundary, because the model sets it itself. For a hard limit, use read-only mode or log in with fewer scopes.
 
