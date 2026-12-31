@@ -42,6 +42,13 @@ MAX_DETAIL_CHARS = 500
 RETRYABLE_REASONS = frozenset(
     {'userRateLimitExceeded', 'quotaExceeded', 'rateLimitExceeded'}
 )
+# OAuth errors that another login with the same client cannot fix.
+UNUSABLE_CLIENT = frozenset({'deleted_client', 'disabled_client', 'invalid_client'})
+# Added when a write failed in a way that does not show whether it ran.
+MAYBE_DONE = (
+    ' The change may have been made all the same: read the target before you repeat'
+    ' this call.'
+)
 
 log = logging.getLogger(__name__)
 
@@ -182,37 +189,43 @@ def execute(http_request: Any, *, mutating: bool) -> dict[str, Any]:
     API has no idempotency key and a retried 5xx could duplicate a write.
     """
     transport = http_request.http
+    doubt = ''
     if mutating:
         transport = _WriteTransport(transport)
+        doubt = MAYBE_DONE
     with _call_lock:
         for attempt in range(MAX_RETRIES + 1):
             pacer.wait()
             try:
                 response = http_request.execute(http=transport, num_retries=0)
             except google.auth.exceptions.RefreshError as error:
-                _forget_credentials()
+                raise ToolError(_refresh_failure(error)) from error
+            except google.auth.exceptions.TransportError as error:
+                # Only a token request raises this, so no write can have run.
                 raise ToolError(
-                    'Google credentials could not be refreshed (expired or revoked).'
-                    f' Log in again, then retry:\n  {auth.renew_command()}'
+                    f'Network error while getting a Google access token: {error}.'
+                    ' Check connectivity and proxy settings, then retry; no new login'
+                    ' is needed.'
                 ) from error
-            except (OSError, httplib2.HttpLib2Error) as error:
-                hint = (
-                    ' The change may have been made all the same: read the target'
-                    ' before you repeat this call.'
-                    if mutating
-                    else ''
-                )
+            except (
+                OSError,
+                http.client.HTTPException,
+                httplib2.HttpLib2Error,
+            ) as error:
                 raise ToolError(
                     f'Network error reaching tagmanager.googleapis.com: {error!r}.'
-                    f' Check connectivity and proxy settings.{hint}'
+                    f' Check connectivity and proxy settings.{doubt}'
                 ) from error
+            except UnicodeDecodeError as error:
+                raise ToolError(_not_json(error.object) + doubt) from error
             except HttpError as error:
                 status = int(error.status_code)
                 reasons = _reasons(error)
                 if not _should_retry(status, reasons, mutating):
-                    raise ToolError(
-                        _message(status, reasons, error, http_request)
-                    ) from error
+                    text = _message(status, reasons, error, http_request)
+                    if status >= 500:
+                        text = f'{text}.{doubt}'
+                    raise ToolError(text) from error
                 if status < 500:
                     pacer.rejected()
                 if attempt == MAX_RETRIES:
@@ -230,8 +243,67 @@ def execute(http_request: Any, *, mutating: bool) -> dict[str, Any]:
                 )
                 sleep(delay)
             else:
-                return response if isinstance(response, dict) else {}
+                answer = _json_object(response)
+                if answer is None:
+                    raise ToolError(_not_json(response) + doubt)
+                return answer
     raise AssertionError('unreachable')
+
+
+def _refresh_failure(error: google.auth.exceptions.RefreshError) -> str:
+    """Explains why Google issued no access token, and what helps."""
+    # str(error) would add the parsed response to the message.
+    reason = str(error.args[0] if error.args else error)
+    reason = reason.strip()[:MAX_DETAIL_CHARS].rstrip('.')
+    # google-auth marks an empty answer or an HTML page as final, whatever its status.
+    # Google rejects a login with JSON, so those come from an outage or a proxy.
+    if error.retryable or not reason or reason.startswith('<'):
+        return (
+            'Google could not issue an access token just now:'
+            f' {reason or "the answer was empty"}. Retry in a minute, and check the'
+            ' proxy settings if it keeps failing; no new login is needed.'
+        )
+    _forget_credentials()
+    # google-auth puts the OAuth error code first.
+    if reason.partition(':')[0] in UNUSABLE_CLIENT:
+        return (
+            f'The OAuth client of this login no longer works: {reason}. Logging in'
+            f' again needs a new one. {auth.SETUP_HINT}'
+        )
+    return (
+        f'Google credentials could not be refreshed: {reason}. They may have expired'
+        f' or been revoked. Log in again, then retry:\n  {auth.renew_command()}'
+    )
+
+
+def _json_object(response: Any) -> dict[str, Any] | None:
+    """Returns the object in a response, ``{}`` for an empty one, None for the rest.
+
+    The discovery client leaves a body unparsed when it is not JSON, and as bytes
+    when the method declares no response, which is how deletes answer.
+    """
+    if isinstance(response, bytes):
+        response = response.decode('utf-8', 'replace')
+    if isinstance(response, str):
+        try:
+            response = json.loads(response) if response.strip() else {}
+        except ValueError:
+            return None
+    if response is None:
+        return {}
+    return response if isinstance(response, dict) else None
+
+
+def _not_json(response: Any) -> str:
+    """Explains a success status whose body cannot come from the API."""
+    if isinstance(response, bytes):
+        response = response.decode('utf-8', 'replace')
+    page = str(response).strip()[:MAX_DETAIL_CHARS]
+    return (
+        'The answer is not a JSON object, so a proxy or a sign-in page may have sent it'
+        f' instead of tagmanager.googleapis.com: {page!r}. Check connectivity and proxy'
+        ' settings.'
+    )
 
 
 def _reasons(error: HttpError) -> set[str]:

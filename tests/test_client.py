@@ -6,6 +6,7 @@ from google_tag_manager_mcp import auth, client
 
 LIST = 'accounts.containers.workspaces.tags.list'
 UPDATE = 'accounts.containers.workspaces.tags.update'
+DELETE = 'accounts.containers.workspaces.tags.delete'
 WORKSPACE = 'accounts/1/containers/2/workspaces/3'
 
 
@@ -31,9 +32,37 @@ def test_success_returns_the_payload(http, clock):
     assert http.last['uri'].endswith('/workspaces/3/tags?alt=json')
 
 
-def test_empty_response_becomes_an_empty_dict(http, clock):
-    http.queue(None)
-    assert client.execute(list_request(), mutating=False) == {}
+def delete_request():
+    # Declares no response, so the discovery client returns the body as bytes.
+    return client.request(DELETE, path=f'{WORKSPACE}/tags/4')
+
+
+@pytest.mark.parametrize('body', [None, b'', b' \n', {}])
+def test_empty_response_becomes_an_empty_dict(http, clock, body):
+    for request, mutating in [(list_request(), False), (delete_request(), True)]:
+        http.queue(body)
+        assert client.execute(request, mutating=mutating) == {}
+
+
+@pytest.mark.parametrize(
+    'body', [b'<html>Sign in</html>', '<html>登录</html>'.encode('gbk'), []]
+)
+def test_an_answer_that_is_not_an_object_is_no_empty_result(http, clock, body):
+    http.queue(body)
+    with pytest.raises(ToolError, match='not a JSON object') as info:
+        client.execute(list_request(), mutating=False)
+    assert 'may have been made' not in str(info.value)
+
+    http.queue(body)
+    with pytest.raises(ToolError, match='not a JSON object.*may have been made'):
+        client.execute(delete_request(), mutating=True)
+
+
+def test_an_answer_that_is_not_json_is_quoted_in_short(http, clock):
+    http.queue(b'<html>Sign in</html>' + b'x' * 5000)
+    with pytest.raises(ToolError, match='<html>Sign in</html>') as info:
+        client.execute(list_request(), mutating=False)
+    assert len(str(info.value)) < 1000
 
 
 def test_429_is_retried_after_retry_after(http, clock):
@@ -74,7 +103,7 @@ def test_5xx_is_retried_for_reads_only(http, clock):
         UPDATE, path=f'{WORKSPACE}/tags/4', fingerprint='1', body={'name': 'x'}
     )
     http.queue(error_body('UNAVAILABLE', 'backendError', 'try later'), 503)
-    with pytest.raises(ToolError, match='HTTP 503'):
+    with pytest.raises(ToolError, match='HTTP 503.*try later. The change may have'):
         client.execute(write, mutating=True)
     assert len(http.calls) == 3
     assert len(clock.sleeps) == 1
@@ -188,12 +217,59 @@ def test_refresh_error_asks_for_a_new_login(http, clock, login_file, monkeypatch
     monkeypatch.setattr(auth, '_credentials', object())
     login_file.parent.mkdir()
     login_file.touch()
-    http.queue(google.auth.exceptions.RefreshError('expired'))
-    with pytest.raises(ToolError, match=f'Log in again.*\\n.*{auth.LOGIN_COMMAND}$'):
+    error = 'invalid_grant: Token has been expired or revoked.'
+    http.queue(google.auth.exceptions.RefreshError(error, {'error': 'invalid_grant'}))
+    with pytest.raises(
+        ToolError, match=f'invalid_grant.*Log in again.*\\n.*{auth.LOGIN_COMMAND}$'
+    ):
         client.execute(list_request(), mutating=False)
     # The next call has to read the new login, without a restart.
     assert auth._credentials is None
     assert client._service is None
+
+
+def test_a_deleted_client_asks_for_a_new_one(http, clock, login_file):
+    login_file.parent.mkdir()
+    login_file.touch()
+    error = 'deleted_client: The OAuth client was deleted.'
+    http.queue(google.auth.exceptions.RefreshError(error, {}))
+    # A plain login would use the deleted client again.
+    with pytest.raises(ToolError, match='The OAuth client was deleted') as info:
+        client.execute(list_request(), mutating=False)
+    assert f'{auth.LOGIN_COMMAND} PATH_TO_THAT_JSON' in str(info.value)
+
+
+@pytest.mark.parametrize(
+    ('error', 'text'),
+    [
+        (
+            google.auth.exceptions.RefreshError('backend_error', retryable=True),
+            'backend_error. Retry in a minute',
+        ),
+        (
+            google.auth.exceptions.RefreshError('', retryable=False),
+            'the answer was empty. Retry in a minute',
+        ),
+        (
+            google.auth.exceptions.RefreshError('<!DOCTYPE html>Error 502'),
+            'Error 502. Retry in a minute',
+        ),
+        (
+            google.auth.exceptions.TransportError('no route to oauth2.googleapis.com'),
+            'no route to oauth2.googleapis.com. Check connectivity',
+        ),
+    ],
+)
+def test_a_passing_token_failure_keeps_the_login(http, clock, monkeypatch, error, text):
+    saved = object()
+    monkeypatch.setattr(auth, '_credentials', saved)
+    http.queue(error)
+    with pytest.raises(ToolError, match=text) as info:
+        client.execute(delete_request(), mutating=True)
+    assert 'no new login is needed' in str(info.value)
+    # Without a token nothing was sent.
+    assert 'may have been made' not in str(info.value)
+    assert auth._credentials is saved
 
 
 def test_network_error_is_reported(http, clock):

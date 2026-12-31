@@ -29,7 +29,7 @@ class RecordingHttp:
         self.calls: list[dict[str, Any]] = []
 
     def queue(self, payload: Any, status: int = 200, **headers: str) -> None:
-        """Queues one response; an Exception payload is raised instead."""
+        """Queues one response, as JSON unless bytes; an Exception is raised."""
         self.queued.append((status, payload, headers))
 
     def request(
@@ -49,6 +49,8 @@ class RecordingHttp:
         if isinstance(payload, Exception):
             raise payload
         response = httplib2.Response({'status': status, 'reason': 'fake', **extra})
+        if isinstance(payload, bytes):
+            return response, payload
         return response, json.dumps(payload).encode()
 
     def close(self) -> None:
