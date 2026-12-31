@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/jinchliu/google-tag-manager-mcp#readme",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "google-tag-manager-mcp",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "runtimeHint": "uvx",
       "transport": { "type": "stdio" },
       "environmentVariables": [
