@@ -39,7 +39,7 @@ server.json          # the entry in the MCP Registry, published by release.yml
 
 1. **Validate.** `paths.py` parses the API path and checks its nesting and its ids. The discovery client puts a path into the URL as it is, so an id with `:` or `?` could turn the call into another method, such as `publish`. A destructive tool stops here unless it got `confirm=true`.
 2. **Build the request.** `client.request()` uses the discovery client, which rejects unknown parameters and enum values before anything is sent.
-3. **Queue and pace.** `client.execute()` holds one lock for the whole process, so requests run one at a time. A sliding window allows 20 requests per 100 seconds by default. The API allows 25 per project, and the rest is left for other clients on the same project.
+3. **Queue and pace.** `client.execute()` holds one lock for the whole process, so requests run one at a time. A sliding window allows 20 requests per 100 seconds by default. The API allows 25 per project, and the rest is left for other clients on the same project. A call can wait longer than the client does. The SDK cannot stop the thread a tool runs in, so `execute()` checks for a cancellation itself before it sends anything.
 4. **Retry what is safe.** Rate-limit rejections are retried up to five times. Server errors (5xx) are retried for reads only: the API has no idempotency key, so a retried write could happen twice. For the same reason a write gets a connection of its own: when a connection closes without an answer, httplib2 sends the request again, whatever its method.
 5. **Translate errors.** A failure becomes a `ToolError` that says what to do next, such as log in with a missing scope, enable the API or check the path. The SDK hides the message of any other exception from the model (verified on mcp 2.4.1). A success status without a JSON object is a failure too, because a proxy may have sent it and an empty result would mislead. When a write failed without showing whether it ran, the error tells the model to read the target before it repeats the call.
 6. **Shape the result.** `projection.py` keeps the fields needed to choose and reference an entity, and `render.py` turns them into a Markdown table or JSON.
@@ -91,6 +91,8 @@ There are no hand-written models, because they could check little. The discovery
 
 `gtm_update` reads the entity, replaces the top-level keys in the patch and writes it back with the fingerprint it read. If the entity changed in between, the API rejects the write; the tool then reads it again and retries once. Lists are replaced whole, so the caller decides what stays in them.
 
+That retry is right for a new name, but not for a list built on an earlier read: it would undo a change made since. The caller can therefore pass the `fingerprint` it read, as an argument or in the patch. If it is no longer current, the update stops with an error.
+
 ### The user's own Google credentials
 
 Every user brings an OAuth client of their own. The package ships none:
@@ -132,7 +134,8 @@ What Google's documentation leaves out or states differently:
 - **Template types** are usually `cvt_<galleryTemplateId>` when `galleryReference` has that id, otherwise `cvt_<containerId>_<templateId>`. Of 14 templates with the id, 12 followed the first form and 2 the second (2026-12).
 - **Response size.** `json_full` of tags, triggers and variables came to about 1.5 million characters in a container with 309 tags, the compact tables to a tenth of that. Templates carry their source code: 8 to 16 of them came to 340,000 to 650,000 characters.
 - **Workspaces.** `create_version` consumes the workspace. The response names a replacement in `newWorkspacePath` after the default workspace, but not after another one (2026-12). Free containers allow at most three workspaces.
-- **Merge conflicts.** `create_version` in a conflicted workspace answers 200 with only a `syncStatus` and creates nothing, so the tool turns that into an error. `sync` never lists the workspace's own changes.
+- **Merge conflicts.** `create_version` in a conflicted workspace answers 200 with only a `syncStatus` and creates nothing, so the tool turns that into an error. `sync` never lists the workspace's own changes. `quick_preview` compiles such a workspace as usual and does not mention the conflict, and `getStatus` shows none before a sync (2026-12).
+- **Compile errors.** `quick_preview` reports a syntax error in a Custom JavaScript variable, but not a reference to a variable that does not exist (2026-12).
 - **`set_latest`** on an older version adds a copy named `Restored_<id>` and makes that the latest. On the latest version it changes nothing.
 
 ## Known limits

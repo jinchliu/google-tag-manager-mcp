@@ -10,6 +10,8 @@ from mcp.server.mcpserver import MCPServer
 
 from google_tag_manager_mcp import package_version
 
+log = logging.getLogger(__name__)
+
 SERVER_NAME = 'google-tag-manager-mcp'
 SERVER_TITLE = 'Google Tag Manager'
 SERVER_DESCRIPTION = 'A stdio MCP server for Google Tag Manager with full API coverage.'
@@ -67,6 +69,8 @@ server = MCPServer(
     version=package_version(),
     instructions=INSTRUCTIONS,
     extensions=[Skills(SKILLS_DIR)],
+    # The SDK would set up logging right here, and run_server() could not change it.
+    log_level=None,
 )
 
 
@@ -84,12 +88,15 @@ def run_server() -> None:
 
     stdout carries the protocol, so every log line must go to stderr.
     """
-    level = os.environ.get('GTM_MCP_LOG_LEVEL', 'INFO').upper()
+    level = os.environ.get('GTM_MCP_LOG_LEVEL', '').strip().upper() or 'INFO'
+    known = level in logging.getLevelNamesMapping()
     logging.basicConfig(
-        level=level,
+        level=level if known else 'INFO',
         stream=sys.stderr,
         format='%(levelname)s %(name)s: %(message)s',
     )
+    if not known:
+        log.warning('GTM_MCP_LOG_LEVEL=%s is not a log level; using INFO', level)
     # googleapiclient logs every 403 it sees; execute() already explains them.
     logging.getLogger('googleapiclient').setLevel(logging.ERROR)
     register_tools()
