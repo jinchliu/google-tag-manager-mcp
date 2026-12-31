@@ -157,3 +157,6 @@ Restart your MCP client afterwards. Existing gcloud credentials keep working; sw
 ## License
 
 MIT, see [LICENSE](https://github.com/jinchliu/google-tag-manager-mcp/blob/main/LICENSE).
+
+<!-- The MCP Registry reads this line on PyPI to verify who owns the package. -->
+<!-- mcp-name: io.github.jinchliu/google-tag-manager-mcp -->

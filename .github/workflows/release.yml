@@ -68,3 +68,41 @@ jobs:
           path: dist/
 
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  registry:
+    # The registry checks the package on PyPI, so the upload has to come first.
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The OIDC token proves the io.github.jinchliu namespace; no secret is stored.
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.28
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      # The signature is checked before the binary runs with an OIDC token in reach.
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          repo=https://github.com/modelcontextprotocol/registry
+          base_url="$repo/releases/download/$MCP_PUBLISHER_VERSION"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "$archive" "$base_url/$archive"
+          curl -fsSL -o "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "$repo/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+
+      - run: '"$RUNNER_TEMP/mcp-publisher" login github-oidc'
+
+      # publish retries while PyPI still catches up with the upload. --skip-existing
+      # lets this job be rerun after a version was accepted.
+      - run: '"$RUNNER_TEMP/mcp-publisher" publish --skip-existing server.json'
